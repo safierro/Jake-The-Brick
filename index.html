@@ -1,0 +1,4450 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Jake the Brick — Bức Tường Tương Tác Pixel Art</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tone.js for procedural cozy sound effects (no external audio URLs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- Google Fonts: Baloo 2 & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #4b2316;
+      font-family: 'Baloo 2', 'Inter', sans-serif;
+    }
+
+    /* Crisp Pixel Art rendering */
+    #wallCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: pointer;
+    }
+
+    /* Cozy Adventure Time warm glassmorphism panels */
+    .cozy-panel {
+      background: rgba(54, 24, 15, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 2px solid rgba(246, 189, 32, 0.48);
+      box-shadow: 0 8px 24px rgba(24, 9, 4, 0.48), inset 0 1px 0 rgba(255, 232, 163, 0.2);
+    }
+
+    .cozy-btn {
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .cozy-btn:active {
+      transform: scale(0.92);
+    }
+
+    .active-tool {
+      background: linear-gradient(180deg, #ffda55 0%, #f0a518 100%) !important;
+      color: #36170b !important;
+      border-color: #fff2b2 !important;
+      box-shadow: 0 3px 10px rgba(240, 165, 24, 0.45);
+    }
+
+    /* Speech Bubble floating over Jake */
+    @keyframes popIn {
+      0% { transform: translateY(8px) scale(0.88); opacity: 0; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    .speech-pop {
+      animation: popIn 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Interactive story/chat drawer animation */
+    @keyframes drawerUp {
+      0% { transform: translateY(16px) scale(0.96); opacity: 0; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    .drawer-anim {
+      animation: drawerUp 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Toast badge animation */
+    @keyframes toastSlide {
+      0% { transform: translate(-50%, -20px); opacity: 0; }
+      100% { transform: translate(-50%, 0); opacity: 1; }
+    }
+
+    .toast-anim {
+      animation: toastSlide 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Voice speaking indicator pulse */
+    @keyframes voicePulse {
+      0%, 100% { transform: scale(1); opacity: 0.95; }
+      50% { transform: scale(1.08); opacity: 0.6; }
+    }
+
+    .voice-pulse {
+      animation: voicePulse 0.85s ease-in-out infinite;
+    }
+
+    /* Custom scrollbar inside guide & story tabs */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.18);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(246, 189, 32, 0.45);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+  <!-- Main Interactive Fullscreen Pixel Art Canvas -->
+  <canvas id="wallCanvas" aria-label="Bức tường gạch tương tác Jake the Brick"></canvas>
+
+  <!-- Jake's Dynamic Speech Bubble (positioned cleanly above or below Jake, never covering his face) -->
+  <div id="jakeSpeech" class="pointer-events-none fixed z-20 hidden max-w-[84vw] sm:max-w-sm">
+    <div id="jakeSpeechInner" class="relative px-3.5 py-2 rounded-2xl bg-[#fff8e2] text-[#3a1a0d] border-2 border-[#3a1a0d] shadow-lg text-center text-sm sm:text-base font-bold leading-snug">
+      <div class="flex items-center justify-center flex-wrap gap-1.5 mb-1 empty:hidden">
+        <div id="jakeStoryBadge" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f6bd20]/30 border border-[#d99614]/50 text-[10px] sm:text-[11px] font-extrabold text-[#6b3410] uppercase tracking-wide"></div>
+        <div id="jakeVoiceStatus" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ff9f43]/25 border border-[#d97706]/45 text-[10px] sm:text-[11px] font-extrabold text-[#7c2d12]"></div>
+      </div>
+      <div id="jakeSpeechText">Chào bạn! Làm cục gạch vui lắm đó!</div>
+      <div id="jakeSpeechArrow" class="absolute left-1/2 -bottom-2 -translate-x-1/2 w-3.5 h-3.5 bg-[#fff8e2] border-r-2 border-b-2 border-[#3a1a0d] rotate-45"></div>
+    </div>
+  </div>
+
+  <!-- Discovery Toast Notification -->
+  <div id="discoveryToast" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-30 hidden">
+    <div class="cozy-panel toast-anim flex items-center gap-2.5 px-4 py-2 rounded-2xl text-[#ffebb3] text-xs sm:text-sm font-bold whitespace-nowrap">
+      <span id="toastIcon" class="text-lg">✨</span>
+      <span id="toastText">Khám phá mới!</span>
+    </div>
+  </div>
+
+  <!-- Top HUD Bar -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Left: Discovery Progress & Guide Button -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="openGuideBtn" class="cozy-panel cozy-btn flex items-center gap-2 px-3 py-2 rounded-2xl text-[#ffefc2] hover:border-[#ffdb58]" title="Xem phân tích mọi tương tác">
+        <span class="text-lg">🧱</span>
+        <div class="text-left leading-tight">
+          <div class="text-[10px] uppercase tracking-wider text-[#f6bd20] font-bold">Khám phá</div>
+          <div class="text-xs sm:text-sm font-extrabold">
+            <span id="discoveryCount">0</span>/14 <span class="text-[#ffdb58] mx-1">✦</span> <span id="sparkleCount">0</span>
+          </div>
+        </div>
+      </button>
+    </div>
+
+    <!-- Right: Weather / Atmosphere Switcher + Music, Sound & Voice Toggles -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <div class="cozy-panel flex items-center p-1 rounded-2xl gap-1">
+        <button id="envSun" data-env="sun" class="cozy-btn active-tool px-2 sm:px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold border border-transparent" title="Nắng chiều (như video)">☀️<span class="hidden sm:inline ml-1">Nắng</span></button>
+        <button id="envRain" data-env="rain" class="cozy-btn px-2 sm:px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-[#ffe4b5] hover:bg-white/10 border border-transparent" title="Mưa rào êm dịu">🌧️<span class="hidden sm:inline ml-1">Mưa</span></button>
+        <button id="envNight" data-env="night" class="cozy-btn px-2 sm:px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-[#ffe4b5] hover:bg-white/10 border border-transparent" title="Đêm đom đóm">🌙<span class="hidden sm:inline ml-1">Đêm</span></button>
+      </div>
+
+      <button id="musicToggleBtn" class="cozy-panel cozy-btn active-tool h-10 sm:h-11 px-2 sm:px-3 rounded-2xl flex items-center justify-center gap-1 text-xs sm:text-sm font-bold" title="Bật/Tắt nhạc nền thư giãn">
+        <span id="musicToggleIcon" class="text-base">🎵</span>
+        <span class="hidden lg:inline">Nhạc</span>
+      </button>
+
+      <button id="soundToggleBtn" class="cozy-panel cozy-btn active-tool h-10 sm:h-11 px-2 sm:px-3 rounded-2xl flex items-center justify-center gap-1 text-xs sm:text-sm font-bold" title="Bật/Tắt âm thanh hiệu ứng">
+        <span id="soundToggleIcon" class="text-base">🔊</span>
+        <span class="hidden lg:inline">Âm thanh</span>
+      </button>
+
+      <button id="voiceToggleBtn" class="cozy-panel cozy-btn active-tool h-10 sm:h-11 px-2 sm:px-3 rounded-2xl flex items-center justify-center gap-1 text-xs sm:text-sm font-bold" title="Bật/Tắt lồng tiếng cho Jake">
+        <span id="voiceToggleIcon" class="text-base">🎙️</span>
+        <span class="hidden lg:inline">Giọng</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Interactive Story & Chat Drawer with Jake -->
+  <section id="chatDrawer" class="fixed bottom-20 left-1/2 -translate-x-1/2 md:left-auto md:right-4 md:translate-x-0 z-30 hidden w-[94vw] max-w-md md:w-96 pointer-events-auto">
+    <div class="cozy-panel drawer-anim rounded-3xl overflow-hidden text-[#fff4d9] max-h-[42vh] sm:max-h-[48vh] overflow-y-auto custom-scroll">
+      <!-- Header -->
+      <div class="px-3.5 py-2.5 bg-[#2a130b]/85 border-b border-[#f6bd20]/30 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-lg">🐶</span>
+          <span class="text-xs sm:text-sm font-bold text-[#ffdb58] truncate">Tâm Sự Cùng Jake</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="voiceModeBtn" class="cozy-btn px-2 h-7 rounded-lg bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[10px] font-bold text-[#ffe699]" title="Chuyển giữa giọng AI tải trước và giọng tức thì không độ trễ">🎙️ AI Nhanh</button>
+          <button id="voiceSpeedBtn" class="cozy-btn px-2 h-7 rounded-lg bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[10px] font-bold text-[#ffe699]" title="Chỉnh tốc độ nói của Jake">⚡ 1.25x</button>
+          <button id="replayVoiceBtn" class="cozy-btn w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs font-bold text-[#ffdb58]" title="Nghe Jake đọc lại câu này">🔊</button>
+          <button id="closeChatBtn" class="cozy-btn w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs font-bold text-[#ffdb58]">✕</button>
+        </div>
+      </div>
+
+      <!-- Quick Story Topic Tabs -->
+      <div class="px-3 pt-2.5 pb-1 flex items-center gap-1.5 overflow-x-auto custom-scroll">
+        <button data-story="brick_episode" class="cozy-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[#ffe699]">📖 Chuyện làm gạch</button>
+        <button data-story="bacon_pancakes" class="cozy-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[#ffe699]">🥞 Bánh kếp</button>
+        <button data-story="chill_wisdom" class="cozy-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[#ffe699]">🧠 Triết lý Jake</button>
+        <button data-story="wall_neighbors" class="cozy-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[#ffe699]">🪲 Chuyện hàng xóm</button>
+      </div>
+
+      <!-- Jake's Narrative Line -->
+      <div class="px-3.5 py-2">
+        <p id="chatStoryLine" class="text-xs sm:text-sm leading-relaxed text-[#fff5dc] bg-[#241009]/60 rounded-2xl px-3 py-2.5 border border-white/10">
+          Ê bạn ơi! Ngồi xuống đây chill với mình một lát đi...
+        </p>
+      </div>
+
+      <!-- Interactive Player Reply Choices -->
+      <div id="chatChoices" class="px-3.5 pb-3 pt-0.5 flex flex-col gap-1.5">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Interactive Tool Bar -->
+  <footer class="fixed bottom-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-auto max-w-[97vw]">
+    <div class="cozy-panel flex items-center gap-1 sm:gap-1.5 p-1.5 sm:p-2 rounded-3xl">
+      <button id="toolHand" data-tool="hand" class="cozy-btn active-tool whitespace-nowrap flex items-center gap-1 px-2.5 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold border border-transparent" title="Chạm, cù lét, kéo giãn & bắt vật thả vào Jake">
+        <span class="text-base">👆</span>
+        <span class="hidden md:inline">Chạm & Kéo</span>
+      </button>
+      <button id="toolWater" data-tool="water" class="cozy-btn whitespace-nowrap flex items-center gap-1 px-2.5 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold text-[#ffe6be] hover:bg-white/10 border border-transparent" title="Tưới nước cho rêu, hoa & sâu">
+        <span class="text-base">💧</span>
+        <span class="hidden md:inline">Tưới nước</span>
+      </button>
+      <button id="toolCrumb" data-tool="crumb" class="cozy-btn whitespace-nowrap flex items-center gap-1 px-2.5 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold text-[#ffe6be] hover:bg-white/10 border border-transparent" title="Rắc bánh kếp cho bọ hoặc đút cho Jake ăn!">
+        <span class="text-base">🥞</span>
+        <span class="hidden md:inline">Bánh kếp</span>
+      </button>
+      <div class="w-px h-6 bg-[#f6bd20]/30 mx-0.5"></div>
+      <button id="chatToggleBtn" class="cozy-btn flex items-center gap-1 px-2.5 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold text-[#ffdf85] bg-[#f6bd20]/15 hover:bg-[#f6bd20]/25 border border-[#f6bd20]/40" title="Trò chuyện & nghe Jake kể chuyện">
+        <span class="text-base">💬</span>
+        <span>Chuyện</span>
+      </button>
+      <button id="violaBtn" class="cozy-btn flex items-center gap-1 px-2.5 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold text-[#ffe6be] hover:bg-white/10 border border-transparent" title="Nhờ Jake kéo đàn Viola cho cả bức tường nghe!">
+        <span class="text-base">🎻</span>
+        <span class="hidden sm:inline">Viola</span>
+      </button>
+      <button id="moodBtn" class="cozy-btn flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-2xl text-xs sm:text-sm font-bold text-[#ffe6be] hover:bg-white/10 border border-transparent" title="Thử 14 biểu cảm cực nhộn của Jake!">
+        <span class="text-base">🎭</span>
+        <span class="hidden md:inline">Biểu cảm</span>
+      </button>
+      <button id="resetWallBtn" class="cozy-btn flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-2xl text-base text-[#ffe6be] hover:bg-white/10 border border-transparent" title="Làm mới bức tường">
+        🔄
+      </button>
+    </div>
+  </footer>
+
+  <!-- Interactive Analysis & Checklist Modal -->
+  <div id="guideModal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="cozy-panel w-full max-w-lg max-h-[85vh] rounded-3xl overflow-hidden flex flex-col text-[#fff3d6]">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 bg-[#2a130b]/80 border-b border-[#f6bd20]/30 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">🕵️‍♂️</span>
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-[#ffdb58]">Phân Tích Mọi Chi Tiết & Tương Tác</h2>
+            <p class="text-xs text-[#e3c699]">Chạm, bắt vật kéo thả cho Jake & khám phá đủ 14 bí mật trên bức tường!</p>
+          </div>
+        </div>
+        <button id="closeGuideBtn" class="cozy-btn w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg font-bold text-[#ffdb58]">✕</button>
+      </div>
+
+      <!-- Modal Body -->
+      <div id="guideList" class="p-4 overflow-y-auto custom-scroll space-y-2.5 text-sm">
+        <!-- Populated dynamically by JS -->
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3 bg-[#2a130b]/70 border-t border-[#f6bd20]/25 flex items-center justify-between gap-2 text-xs text-[#e6c794]">
+        <span>Mẹo: Nhấn giữ & kéo bọ, nhện, rêu, hoa, sao hay bánh kếp thả lên người Jake!</span>
+        <button id="closeGuideBtn2" class="cozy-btn active-tool shrink-0 px-4 py-1.5 rounded-xl font-bold text-xs">Chơi tiếp!</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ==========================================================================
+     * JAKE THE BRICK — INTERACTIVE PIXEL ART WALL APP (COMPLETE SINGLE-FILE)
+     * ==========================================================================
+     * 1. Palette, Discovery Checklist, Live Radio Chapters & Branching Stories
+     * 2. Procedural Cozy Audio Engine (Tone.js)
+     * 3. Offscreen Crisp Pixel-Art Canvas & State Management
+     * 4. Procedural Wall, Moss, Vines & 6 Insect Species Generation
+     * 5. Unified Pointer System (Tap, Boop, Tickle, Stretch, Swipe, Grab & Drop)
+     * 6. Physics, AI Ecosystem & Story Narration Loop
+     * 7. Pixel-Art Renderer (Bricks, Jake's 14 Moods + Accessories, Insects, Weather)
+     */
+
+    // --------------------------------------------------------------------------
+    // 1. CONSTANTS, PIXEL PALETTE, DISCOVERIES & STORY DATA
+    // --------------------------------------------------------------------------
+    const BRICK_W = 58;
+    const BRICK_H = 26;
+    const MORTAR = 3;
+
+    const PALETTE = {
+      mortar: '#4b2316',
+      mortarDeep: '#33140b',
+      bricks: [
+        { base: '#b56137', hi: '#cc7a4b', lo: '#8c4424', tex: '#9e4f2b' },
+        { base: '#a65430', hi: '#bf6c43', lo: '#7d391e', tex: '#8f4424' },
+        { base: '#bf6b3e', hi: '#d68454', lo: '#964b27', tex: '#ab5a31' },
+        { base: '#9e4d2b', hi: '#b5623c', lo: '#75341b', tex: '#8a3f21' }
+      ],
+      ribbed: { base: '#c27b48', stripe: '#a66235', hi: '#d99662', lo: '#945229' },
+      moss: { outline: '#3c3b1a', base: '#87873f', hi: '#abb056', lo: '#61632a' },
+      vine: { root: '#3d2113', stem: '#2c3818', leaf: '#475925', leafHi: '#6b8036', leafDark: '#2c3b17' },
+      jake: {
+        outline: '#2b150c',
+        base: '#f6bd20',
+        hi: '#ffe066',
+        lo: '#d99314',
+        deepLo: '#b8740b',
+        blush: '#ff7b89',
+        eyeWhite: '#ffffff'
+      },
+      bug: { shell: '#2c1811', hi: '#5e3d2e', leg: '#1e100b' },
+      ladybug: { shell: '#d93829', hi: '#ff7061', spot: '#1f100c', wing: '#f7e6c4' },
+      ant: { body: '#6e2618', hi: '#9e3e28', leg: '#36120b' },
+      spider: { body: '#241c24', hi: '#4f3f52', eye: '#ff5252', silk: '#e8e2d5' },
+      caterpillar: { body: '#76b83d', hi: '#a7e05c', lo: '#487522', head: '#d9b43b' },
+      butterfly: [
+        { wing: '#ff9f43', trim: '#2e160d', dot: '#fff3c4' },
+        { wing: '#6ec6ff', trim: '#1c2b4a', dot: '#ffffff' },
+        { wing: '#ff85b3', trim: '#471529', dot: '#ffe66d' }
+      ]
+    };
+
+    const DISCOVERY_ITEMS = [
+      { id: 'jake_boop', icon: '🐶', title: 'Chú gạch Jake (Mũi, Cù lét & Kéo giãn)', desc: 'Chạm mũi Jake để "boop", xoa qua lại để cù lét bật tim, kéo giãn thân hình cao su hoặc bấm 🎭 Biểu cảm!' },
+      { id: 'live_radio_story', icon: '📻', title: 'Đài Gạch Kể Chuyện Trực Tiếp', desc: 'Cứ gõ gạch, bóp rêu hay chọc bọ — Jake sẽ tự động tường thuật câu chuyện tập phim Jake the Brick ngay lúc bạn chơi!' },
+      { id: 'grab_interact', icon: '🧲', title: 'Bắt & Kéo Thả Tương Tác Với Jake', desc: 'Nhấn giữ và kéo bọ, nhện, bướm, rêu, hoa, sâu xanh, bụi sao, ngọc hay bánh kếp thả lên người Jake để xem phản ứng siêu nhộn!' },
+      { id: 'jake_story', icon: '💬', title: 'Tâm Sự & Cốt Truyện Cùng Jake', desc: 'Mở khung "💬 Chuyện" để trò chuyện phân nhánh với Jake về làm cục gạch, bánh kếp, Finn, BMO và triết lý sống chill.' },
+      { id: 'jake_feed', icon: '🥞', title: 'Đút Bánh Kếp Thịt Xông Khói Cho Jake', desc: 'Chọn công cụ 🥞 Bánh kếp rồi chạm thẳng vào Jake (hoặc kéo vụn bánh thả vào miệng chú) để nghe tiếng nhai rộp rộp!' },
+      { id: 'jake_viola', icon: '🎻', title: 'Buổi Hòa Nhạc Viola Trên Tường', desc: 'Nhấn nút 🎻 Viola để thưởng thức 3 bản nhạc Viola có rung dây & bè đệm êm dịu khiến cây leo đung đưa và đàn côn trùng lắng nghe!' },
+      { id: 'brick_music', icon: '🧱', title: 'Gạch Đất Nung, Gạch Sọc & Nhịp Gõ', desc: 'Gõ các viên gạch thường và gạch sọc dọc để chơi nhạc cụ gốm; thử gõ liên tiếp 4 viên để Jake khen nhịp điệu của bạn!' },
+      { id: 'brick_crack', icon: '⚡', title: 'Vết Nứt Trên Gạch (Bí Mật Ẩn Giấu)', desc: 'Gõ nhiều lần vào viên gạch có vết nứt để đánh thức mắt phát sáng, ốc sên, sâu con hoặc kéo viên ngọc lên đội đầu Jake!' },
+      { id: 'moss_squish', icon: '🟢', title: 'Mảng Rêu Xanh Nhỏ Giọt & Nấm Tí Hon', desc: 'Bấm vào mảng rêu chảy qua kẽ gạch để bóp núng nính, mọc nấm pixel, hoặc bốc một cục rêu làm mũ tóc cho Jake!' },
+      { id: 'vine_bloom', icon: '🌿', title: 'Cây Leo & Hoa Nở Từ Kẽ Vữa', desc: 'Vuốt hoặc chạm vào nhánh lá để lá rung rinh, nở hoa rực rỡ, hoặc ngắt bông hoa cài lên tai Jake!' },
+      { id: 'bug_play', icon: '🪲', title: 'Bọ Cánh Cứng, Bọ Rùa & Kiến Thợ', desc: 'Chạm bọ cánh cứng để cuộn tròn, chạm bọ rùa đỏ để bay tung bụi may mắn, hoặc rắc bánh kếp cho kiến thợ tha về tổ!' },
+      { id: 'spider_web', icon: '🕷️', title: 'Chú Nhện Treo Tơ Đàn', desc: 'Chạm chú nhện hoặc vuốt ngang sợi tơ bạc để nghe tiếng gảy đàn — hoặc thử kéo nhện lại gần chọc Jake giật mình!' },
+      { id: 'caterpillar_morph', icon: '🦋', title: 'Sâu Xanh Hóa Bướm Đậu Mũi Jake', desc: 'Chạm 3 lần, tưới nước hoặc cho sâu xanh ăn bánh kếp để hóa thành bướm bay lượn khắp tường và đậu lên mũi Jake!' },
+      { id: 'weather_vibe', icon: '🌦️', title: 'Bụi Nắng, Mưa Rào & Đêm Đom Đóm', desc: 'Bắt hạt sáng lấp lánh trên tường và đổi thời tiết để thấy Jake thư giãn dưới nắng chiều, mưa rào hay ngủ gật ban đêm.' }
+    ];
+
+    const JAKE_QUOTES = {
+      tap: [
+        'Hê hê, làm cục gạch đúng là chill hết nấc luôn bạn ơi!',
+        'Nắng chiều ấm áp quá... Chỉ thiếu đĩa bánh kếp thịt xông khói nữa thôi.',
+        'Đừng lo, bức tường này có mình chống đỡ rồi, vững như bàn thạch!',
+        'Ngồi im ngắm mây trôi với đàn bọ chạy qua lại cũng thấy đời đẹp ghê.'
+      ],
+      boop: [
+        'Ái! Boop mũi cục gạch là phạm quy dễ thương nha!',
+        'Hắt xì! Suýt nữa làm rung cả mảng tường cũ luôn!',
+        'Ê ê, mũi mình không phải nút chuông cửa đâu nhé!'
+      ],
+      tickle: [
+        'Hahaha! Nhột quá bạn ơi! Cười rụng cả vữa mất thôi!',
+        'Á á dừng tay! Cục gạch này biết cười ngặt nghẽo đó nha!',
+        'Hí hí, đúng chỗ ngứa trên lưng gạch luôn, sướng ghê!'
+      ],
+      stretch: [
+        'Vươn vai cao su kiểu Jake nào! Kéo nữa là thành tường đôi luôn!',
+        'Ối giời ơi, dẻo như kẹo kéo nhưng vẫn chuẩn phom cục gạch nhé!',
+        'Búng một phát là bật lại vị trí cũ liền, đỉnh chưa?'
+      ],
+      water: [
+        'Ối mát lạnh! Đang tắm mưa miễn phí ngay giữa bức tường luôn!',
+        'Hừm, tưới vừa thôi không mình mọc rêu xanh kín mặt mất!',
+        'Mát rượi luôn bạn ơi, tỉnh táo hẳn ra!'
+      ],
+      feed: [
+        'Nham nham! Bánh kếp thịt xông khói nóng hổi đúng chuẩn tủ của mình!',
+        'Rộp rộp! Bạn đúng là tri kỷ số một xứ Ooo luôn đó!',
+        'Ngon bá cháy! Ăn xong miếng này làm gạch thêm ba ngày nữa cũng được!'
+      ],
+      viola: [
+        'Lên nhạc nào! Một bản Viola ấm áp tặng riêng cho cả bức tường này!',
+        'Nghe nè bạn hiền, ngay cả mấy chú bọ cũng dừng lại thưởng thức đó!'
+      ],
+      butterfly: [
+        'Ồ woa! Sâu xanh hóa bướm đẹp rực rỡ luôn kìa bạn ơi!',
+        'Bay lên nào bạn nhỏ! Lát nhớ ghé đậu lên mũi mình chơi nhé!'
+      ],
+      ladybug: [
+        'Bọ rùa đỏ kìa! Người ta bảo gặp em ấy là cả ngày gặp toàn chuyện may mắn đó!',
+        'Bay cao lên bọ rùa ơi, rắc thêm chút bụi vàng may mắn cho bức tường nào!'
+      ],
+      rhythm: [
+        'Ê nhịp gõ gạch bắt tai ghê đó! Thêm một điệu nữa làm ban nhạc tường gạch luôn!',
+        'Đỉnh thật! Bạn gõ gạch chuẩn nhịp như tay trống chuyên nghiệp vậy!'
+      ],
+      sun: [
+        'Ánh nắng vàng rót xuống ấm cả người, đúng chất một buổi chiều hoàn hảo!',
+        'Phơi nắng kiểu cục gạch — không lo âu, không vội vã.'
+      ],
+      rain: [
+        'Tiếng mưa rơi tí tách trên gạch nghe dịu tai ghê, như nhạc ru ngủ vậy.',
+        'Mưa tới rồi! Hy vọng chú thỏ nhỏ ngoài kia tìm được chỗ trú ấm áp.'
+      ],
+      night: [
+        'Khò... Đêm xuống có đom đóm lập lòe đẹp quá... Mình chợp mắt xíu nha...',
+        'Ngáp... Chúc cả bức tường và bạn ngủ ngon nhé...'
+      ]
+    };
+
+    const LIVE_RADIO_CHAPTERS = [
+      { badge: '📻 Đài Gạch • Chương 1', mood: 'chill', text: 'Alo alo, đây là Jake đang phát sóng trực tiếp từ giữa bức tường gạch cũ! Hôm nay mình quyết định sống trọn ước mơ làm một cục gạch thực thụ.' },
+      { badge: '📻 Đài Gạch • Chương 2', mood: 'smug', text: 'Bạn biết không, từ góc nhìn cục gạch này, thế giới nhỏ bé quanh tường thú vị lắm — mấy em kiến bận rộn y hệt người dân Vương quốc Kẹo vậy.' },
+      { badge: '📻 Đài Gạch • Chương 3', mood: 'surprised', text: 'Khoan đã! Nhìn ra ngoài kìa, có một chú thỏ con đang lúi húi tìm cành khô dựng tổ ngay gần bức tường trước khi trời đổ bão!' },
+      { badge: '📻 Đài Gạch • Chương 4', mood: 'happy', text: 'Finn vừa chạy tới thăm, thấy mình kiên quyết làm gạch nên cậu ấy đặt luôn chiếc bộ đàm kế bên để truyền giọng mình về nhà cho BMO nghe!' },
+      { badge: '📻 Đài Gạch • Chương 5', mood: 'starry', text: 'BMO đang bật loa lớn hết cỡ luôn! Cả xứ Ooo — từ Công chúa Kẹo Cao Su tới Vua Băng — đều đang tụ lại nghe mình tường thuật chuyện chú thỏ!' },
+      { badge: '📻 Đài Gạch • Chương 6', mood: 'scared', text: 'Gió nổi lên mạnh quá! Chiếc tổ nhỏ của chú thỏ sắp bị thổi bay... Cố lên bạn thỏ ơi, cả bức tường này đang cổ vũ cho bạn đó!' },
+      { badge: '📻 Đài Gạch • Chương 7', mood: 'love', text: 'Ồ yeah! Chú thỏ không bỏ cuộc, cậu ấy chui gọn vào hốc ấm và cuối cùng cơn bão cũng tan, nắng chiều vàng rực lại chiếu qua kẽ gạch!' },
+      { badge: '📻 Đài Gạch • Chương 8', mood: 'cool', text: 'Cảm ơn bạn đã cùng mình nghịch bức tường này nãy giờ nha! Đôi khi chỉ cần đứng yên một chỗ, lắng nghe xung quanh, ta lại thấy cả một câu chuyện kỳ diệu.' }
+    ];
+
+    const AMBIENT_REACTIONS = {
+      brick: [
+        { mood: 'chill', text: 'Cốc cốc! Viên gạch hàng xóm bên cạnh mình nghe chắc nịch luôn ha.' },
+        { mood: 'smug', text: 'Gõ nhẹ thôi nha bạn, mấy bác gạch lớn tuổi ở đây thích yên tĩnh lắm đó.' }
+      ],
+      crack: [
+        { mood: 'surprised', text: 'Ồ! Khe nứt đó có giấu kho báu bí mật kìa! Thử kéo món bên trong lại gần mình xem!' },
+        { mood: 'starry', text: 'Mấy vết nứt cũ kỹ trên tường toàn là nhà trọ mini cho ốc sên với đá quý thôi!' }
+      ],
+      moss: [
+        { mood: 'happy', text: 'Mảng rêu đó mềm núng nính như thạch rau câu vậy! Thử bốc một ít đội lên đầu mình xem sao!' },
+        { mood: 'smug', text: 'Rêu xanh làm tường mát hẳn luôn, lại còn mọc thêm nấm tí hon dễ thương ghê.' }
+      ],
+      vine: [
+        { mood: 'love', text: 'Nhánh dây leo nở hoa thơm ghê! Bạn thử ngắt một bông cài lên đầu mình xem có bảnh không?' },
+        { mood: 'chill', text: 'Lá rung rinh trong gió chiều, nghe xào xạc thích tai thật đó.' }
+      ],
+      bug: [
+        { mood: 'happy', text: 'Hàng xóm chân ngắn của mình đó! Thử bắt nhẹ em ấy thả lên người mình chơi đi!' },
+        { mood: 'crosseyed', text: 'Mấy bé bọ đi ngang qua mũi làm mình nhột muốn hắt xì luôn á!' }
+      ],
+      sparkle: [
+        { mood: 'starry', text: 'Hạt nắng lấp lánh đẹp quá! Giống như bụi phép thuật rải khắp bức tường vậy.' },
+        { mood: 'love', text: 'Bạn bắt bụi sao giỏi ghê! Kéo thử một ngôi sao thả vào mình xem nào!' }
+      ]
+    };
+
+    const DROP_REACTIONS = {
+      spider: { mood: 'scared', text: 'Á á á!! Nhện kìa!! Bỏ em ấy xuống đi bạn ơi, cục gạch này sợ nhện lắm đó!!' },
+      butterfly: { mood: 'love', text: 'Ôi chao, bé bướm đậu ngay lên mũi mình luôn nè! Nhẹ bẫng và xinh xỉu!' },
+      ladybug: { mood: 'starry', text: 'Bọ rùa may mắn đậu trên trán mình rồi! Chắc hôm nay sắp trúng một núi bánh kếp!' },
+      beetle: { mood: 'crosseyed', text: 'Hí hí, nhột quá bạn bọ cánh cứng ơi! Chân bé xíu mà chạy rần rần trên trán mình!' },
+      ant: { mood: 'cry_laugh', text: 'Haha! Chú kiến tưởng mũi mình là miếng bánh kếp định khiêng đi luôn kìa!' },
+      caterpillar: { mood: 'smug', text: 'Oách chưa! Có hẳn một hàng lông mày sâu xanh thời trang chuẩn mốt xứ Ooo luôn!' },
+      moss: { mood: 'cool', text: 'Tóc rêu xanh kèm nấm tí hon! Trông mình ngầu lòi như nghệ sĩ indie chưa nè?' },
+      flower: { mood: 'love', text: 'Cài hoa lên đầu xinh quá đi mất! Cảm ơn bạn nha, mình thấy yêu đời hẳn lên!' },
+      sparkle: { mood: 'starry', text: 'Woa!! Tắm bụi sao lấp lánh xong thấy cả người sáng rực như vừa nạp đầy phép thuật!' },
+      crumb: { mood: 'happy', text: 'Ngoàm! Đút tận miệng thế này thì ai mà không mê cơ chứ! Ngon tuyệt cú mèo!' },
+      gem: { mood: 'starry', text: 'Vương miện đá quý từ khe gạch!! Từ nay hãy gọi mình là Quốc vương Gạch Vàng nhé!' },
+      snail: { mood: 'cry_laugh', text: 'Haha, chào người anh em ốc sên! Cậu lúc nào cũng vẫy tay chào đúng kiểu phim hoạt hình luôn!' }
+    };
+
+    const STORY_TREES = {
+      brick_episode: {
+        start: {
+          mood: 'chill',
+          text: 'Ê bạn ơi! Bạn có biết vì sao hôm nay mình lại biến thành một cục gạch nằm gọn trong bức tường cũ này không?',
+          choices: [
+            { label: '🤔 Kể mình nghe đi Jake!', next: 'reason' },
+            { label: '🐰 Có liên quan tới chú thỏ nhỏ hả?', next: 'rabbit' },
+            { label: '🎻 Hay kéo một bản Viola trước đi!', action: 'viola' }
+          ]
+        },
+        reason: {
+          mood: 'smug',
+          text: 'Thì từ lâu mình đã có ước mơ được biết cảm giác làm một viên gạch thật sự nó ra sao — chứng kiến cả bức tường sống qua nắng mưa, gió bão!',
+          choices: [
+            { label: '🌧️ Gặp mưa bão thì sao?', next: 'storm', action: 'rain' },
+            { label: '📻 Finn và BMO có biết không?', next: 'finn_bmo' }
+          ]
+        },
+        rabbit: {
+          mood: 'happy',
+          text: 'Chuẩn luôn! Ngay ngoài kia có một chú thỏ nhỏ cực kỳ kiên cường. Mình kể chuyện về cậu ấy qua bộ đàm làm cả xứ Ooo nín thở theo dõi luôn đó!',
+          choices: [
+            { label: '☀️ Gọi nắng đẹp cho chú thỏ nào!', next: 'sunny_end', action: 'sun' },
+            { label: '🥞 Nghe xong đói bụng quá, chuyện bánh kếp đi!', switchStory: 'bacon_pancakes' }
+          ]
+        },
+        storm: {
+          mood: 'surprised',
+          text: 'Mưa rơi lạnh thật, nhưng nghe tiếng mưa gõ lộp bộp trên gạch lại thấy bình yên kỳ lạ. Giờ bạn cứ ngắm mưa hoặc chuyển nắng lại lúc nào cũng được nha!',
+          choices: [
+            { label: '☀️ Chuyển sang nắng chiều ấm áp!', next: 'sunny_end', action: 'sun' },
+            { label: '🌙 Thử ngắm đêm đom đóm xem sao!', next: 'sunny_end', action: 'night' }
+          ]
+        },
+        finn_bmo: {
+          mood: 'love',
+          text: 'Finn còn mang bộ đàm tới tận nơi cho mình, rồi BMO phát sóng đi khắp Vương quốc Kẹo. Có những người bạn như thế đúng là kho báu lớn nhất đời!',
+          choices: [
+            { label: '💛 Thả tim cho tình bạn của các cậu!', next: 'sunny_end', action: 'hearts' },
+            { label: '🧠 Nghe thêm triết lý sống chill của Jake!', switchStory: 'chill_wisdom' }
+          ]
+        },
+        sunny_end: {
+          mood: 'cool',
+          text: 'Tuyệt vời! Giờ bạn cứ thử gõ gạch, bắt mấy em bọ thả lên đầu mình, mình vừa chơi vừa kể tiếp chuyện trên Đài Gạch nhé!',
+          choices: [
+            { label: '🦋 Gọi thêm một bé bướm bay chơi!', next: 'start', action: 'spawn_butterfly' },
+            { label: '🥞 Rắc bánh kếp mời cả xóm bọ!', next: 'start', action: 'drop_pancakes' }
+          ]
+        }
+      },
+      bacon_pancakes: {
+        start: {
+          mood: 'hungry',
+          text: '♪ Làm bánh kếp thịt xông khói nào! Lấy miếng thịt xông khói bỏ vào trong chiếc bánh kếp! ♪ Nghe thôi đã chảy nước miếng rồi đúng không?',
+          choices: [
+            { label: '🥞 Cho mình chọn bánh kếp đút Jake ăn!', action: 'select_crumb' },
+            { label: '🌯 Còn món Everything Burrito thì sao?', next: 'burrito' }
+          ]
+        },
+        burrito: {
+          mood: 'love',
+          text: 'Everything Burrito là huyền thoại bất diệt! Cứ cuộn hết tất cả những món ngon nhất trên đời lại trong một chiếc bánh nóng hổi... Chẹp chẹp!',
+          choices: [
+            { label: '🥞 Rắc ít vụn bánh kếp ra tường nhé!', next: 'share_bugs', action: 'drop_pancakes' },
+            { label: '📖 Quay lại chuyện làm cục gạch', switchStory: 'brick_episode' }
+          ]
+        },
+        share_bugs: {
+          mood: 'happy',
+          text: 'Nhìn kìa! Mấy bạn kiến thợ với sâu xanh đánh hơi thấy bánh kếp chạy tới liền! Chia sẻ đồ ăn ngon luôn làm mọi người vui hơn gấp đôi!',
+          choices: [
+            { label: '💛 Đúng chuẩn anh trai Jake luôn!', next: 'start', action: 'hearts' },
+            { label: '🪲 Kể thêm về hàng xóm trên tường đi!', switchStory: 'wall_neighbors' }
+          ]
+        }
+      },
+      chill_wisdom: {
+        start: {
+          mood: 'cool',
+          text: 'Nghe anh Jake dặn nè bạn hiền: Dở ẹc một chuyện gì đó chính là bước đầu tiên để trở nên hơi hơi giỏi chuyện đó!',
+          choices: [
+            { label: '✨ Hay quá! Nói thêm câu nữa đi Jake!', next: 'cup' },
+            { label: '🎻 Kéo nhạc Viola thư giãn cùng mình nhé!', action: 'viola' }
+          ]
+        },
+        cup: {
+          mood: 'chill',
+          text: 'Nếu thấy mệt mỏi quá, cứ hít một hơi thật sâu, thử làm một cục gạch nghỉ ngơi 5 phút. Mọi cơn bão rồi cũng sẽ qua và nắng chiều sẽ lại lên thôi.',
+          choices: [
+            { label: '💛 Cảm ơn Jake, thấy ấm áp hẳn!', next: 'warm', action: 'hearts' },
+            { label: '🌙 Nghe nhạc và ngắm đom đóm thôi', next: 'warm', action: 'night' }
+          ]
+        },
+        warm: {
+          mood: 'happy',
+          text: 'Lúc nào cần một góc nhỏ thật êm để xả stress, cứ ghé bức tường này chơi với mình nhé. Mình lúc nào cũng ở ngay giữa màn hình chờ bạn!',
+          choices: [
+            { label: '🦋 Gọi thêm bướm bay quanh tường', next: 'start', action: 'spawn_butterfly' },
+            { label: '📖 Nghe lại chuyện làm cục gạch', switchStory: 'brick_episode' }
+          ]
+        }
+      },
+      wall_neighbors: {
+        start: {
+          mood: 'happy',
+          text: 'Bức tường này đông vui lắm nha! Có bọ cánh cứng hay mắc cỡ, bọ rùa mang may mắn, kiến thợ chăm chỉ, sâu xanh mê biến hình và mấy anh nhện hay đu dây!',
+          choices: [
+            { label: '🕷️ Jake có thích chú nhện không?', next: 'spider_talk' },
+            { label: '🦋 Làm sao để sâu xanh hóa bướm vậy?', next: 'butterfly_tip' }
+          ]
+        },
+        spider_talk: {
+          mood: 'scared',
+          text: 'Ơ... thú thật là mình hơi rợn tóc gáy mấy em nhện tí xíu! Bạn nhớ đừng có bắt nhện thả lên mặt mình nha... à mà thử kéo xem mình hét to cỡ nào cũng vui đó!',
+          choices: [
+            { label: '😂 Để mình ra thử chọc Jake liền!', next: 'start' },
+            { label: '🦋 Thả bé bướm dễ thương hơn đi!', next: 'butterfly_tip', action: 'spawn_butterfly' }
+          ]
+        },
+        butterfly_tip: {
+          mood: 'starry',
+          text: 'Dễ ợt! Bạn chỉ cần chạm vào em sâu xanh 3 lần, hoặc tưới nước, hoặc rắc bánh kếp cho em ấy ăn no là biến thành bướm xinh ngay!',
+          choices: [
+            { label: '🥞 Rắc bánh kếp ngay bây giờ!', next: 'start', action: 'drop_pancakes' },
+            { label: '📖 Sang nghe chuyện tập phim làm gạch', switchStory: 'brick_episode' }
+          ]
+        }
+      }
+    };
+
+    const EXPRESSION_SHOWCASE = [
+      { mood: 'chill', text: 'Mặt thư giãn chuẩn cục gạch — không vội vã, không âu lo.' },
+      { mood: 'happy', text: 'Hí hí! Cười tít cả mắt khi thấy bạn ghé chơi nè!' },
+      { mood: 'cool', text: 'Đeo kính râm lên là tự động ngầu nhất cả bức tường luôn!' },
+      { mood: 'love', text: 'Mắt trái tim rung rinh! Yêu bức tường này và yêu bạn ghê!' },
+      { mood: 'starry', text: 'Ồ woa! Mắt sáng rực như ngàn vì sao lấp lánh vậy!' },
+      { mood: 'smug', text: 'Hừm hừm... Nhìn mặt là biết anh Jake sắp bày trò gì vui rồi ha?' },
+      { mood: 'scared', text: 'Á á!! Có phải bạn vừa giấu con nhện sau lưng không đó?!' },
+      { mood: 'cry_laugh', text: 'Hahaha!! Cười chảy cả nước mắt, rớt mất miếng vữa rồi!' },
+      { mood: 'dizzy', text: 'Ối giời ơi quay cuồng quá... Chắc nãy kéo giãn hơi lố tay rồi!' },
+      { mood: 'hungry', text: 'Chẹp chẹp... Ai đó làm ơn cho mình miếng bánh kếp thịt xông khói đi!' },
+      { mood: 'crosseyed', text: 'Lè lưỡi mắt lác nè! Mỗi lần bọ bò ngang mũi là mặt mình y chang vậy!' },
+      { mood: 'boop', text: 'Nhắm tịt mắt lại khi bị boop mũi bất ngờ!' },
+      { mood: 'surprised', text: 'HẢ?! Thật vậy luôn á?! Bất ngờ muốn nhảy khỏi hàng gạch luôn!' },
+      { mood: 'sleepy', text: 'Ngáp... Chợp mắt một tẹo thôi nha, đừng gọi dậy trừ khi có bánh kếp...' }
+    ];
+
+    // Playful in-character AFK nudges when the player pauses for ~3 seconds
+    const JAKE_AFK_QUOTES = [
+      { mood: 'smug', text: 'Ê bạn hiền ơi, đi đâu mất tiêu rồi? Boop mũi cục gạch cái cho đỡ buồn đi nào!' },
+      { mood: 'hungry', text: 'Chờ bạn lâu quá bụng mình kêu ọt ọt rồi nè... Đút miếng bánh kếp thịt xông khói đi bạn ơi!' },
+      { mood: 'crosseyed', text: 'Alo alo, có ai ở đó không? Mấy em bọ sắp mở tiệc ngay trên trán mình rồi kìa!' },
+      { mood: 'cool', text: 'Ê đừng đứng hình nha! Thử bốc một cục rêu xanh đội lên đầu làm tóc mới cho mình xem!' },
+      { mood: 'happy', text: 'Này bạn ơi, kéo giãn mình một phát đi! Nằm im lâu quá hơi mỏi khớp gạch rồi đó!' },
+      { mood: 'starry', text: 'Nè nè, thử gõ mấy viên gạch có vết nứt xem có đá quý hay chú ốc sên nào trốn bên trong không!' },
+      { mood: 'chill', text: 'Hừm... Im ắng quá ha. Hay bấm nút Viola để anh Jake kéo tặng bạn một bản nhạc siêu êm nhé?' },
+      { mood: 'love', text: 'Cù lét mình một cái đi bạn ơi! Cục gạch vàng này đang cần liều vitamin vui vẻ đó!' },
+      { mood: 'surprised', text: 'Khoan đã! Bạn đi pha trà hay đi rán bánh kếp đó? Nhớ mang phần cho mình với nha!' },
+      { mood: 'smug', text: 'Thử bắt một em nhện hoặc bé bướm kéo lại gần xem mặt mình biến hình cỡ nào nè!' },
+      { mood: 'happy', text: 'Ở nhà Finn mà thấy im lặng thế này là BMO chạy ra nhảy múa liền đó. Chạm tường chơi tiếp đi bạn!' },
+      { mood: 'chill', text: 'Đừng để mấy nhánh cây leo đứng chờ nhé, vuốt nhẹ cho tụi nó nở hoa rồi cài lên tai mình nè!' }
+    ];
+
+    // --------------------------------------------------------------------------
+    // 2. PROCEDURAL COZY AUDIO ENGINE (TONE.JS - BGM + EXPRESSIVE VIOLA + SFX)
+    // --------------------------------------------------------------------------
+    const BGM_THEMES = {
+      sun: {
+        stepDur: 0.44,
+        chords: [
+          { pad: ['G3', 'B3', 'D4', 'F#4'], bass: 'G2', arp: ['G4', 'B4', 'D5', 'F#5'], bell: 'B5' },
+          { pad: ['E3', 'G3', 'B3', 'D4'], bass: 'E2', arp: ['E4', 'G4', 'B4', 'D5'], bell: 'G5' },
+          { pad: ['C3', 'E3', 'G3', 'B3'], bass: 'C2', arp: ['E4', 'G4', 'B4', 'E5'], bell: 'D5' },
+          { pad: ['D3', 'F#3', 'A3', 'B3'], bass: 'D2', arp: ['D4', 'F#4', 'A4', 'B4'], bell: 'A5' },
+          { pad: ['B2', 'D3', 'F#3', 'A3'], bass: 'B2', arp: ['F#4', 'A4', 'B4', 'D5'], bell: 'F#5' },
+          { pad: ['E3', 'G3', 'B3', 'D4'], bass: 'E2', arp: ['G4', 'B4', 'D5', 'E5'], bell: 'B5' },
+          { pad: ['A2', 'C3', 'E3', 'G3'], bass: 'A2', arp: ['E4', 'G4', 'B4', 'C5'], bell: 'E5' },
+          { pad: ['D3', 'G3', 'A3', 'C4'], bass: 'D2', arp: ['D4', 'G4', 'A4', 'F#4'], bell: 'D5' }
+        ]
+      },
+      rain: {
+        stepDur: 0.52,
+        chords: [
+          { pad: ['E3', 'G3', 'B3', 'F#4'], bass: 'E2', arp: ['B4', 'F#4', 'G4', 'D5'], bell: 'E5' },
+          { pad: ['C3', 'E3', 'G3', 'B3'], bass: 'C2', arp: ['G4', 'B4', 'E5', 'D5'], bell: 'B4' },
+          { pad: ['A2', 'C3', 'E3', 'B3'], bass: 'A2', arp: ['E4', 'B4', 'C5', 'G4'], bell: 'C5' },
+          { pad: ['B2', 'E3', 'F#3', 'A3'], bass: 'B2', arp: ['F#4', 'A4', 'B4', 'E4'], bell: 'F#5' },
+          { pad: ['E3', 'G3', 'B3', 'D4'], bass: 'E2', arp: ['G4', 'B4', 'D5', 'B4'], bell: 'G5' },
+          { pad: ['G3', 'B3', 'D4', 'F#4'], bass: 'G2', arp: ['D4', 'F#4', 'B4', 'A4'], bell: 'D5' },
+          { pad: ['A2', 'C3', 'E3', 'G3'], bass: 'A2', arp: ['E4', 'G4', 'C5', 'B4'], bell: 'A4' },
+          { pad: ['D3', 'F#3', 'A3', 'B3'], bass: 'D2', arp: ['F#4', 'A4', 'D5', 'A4'], bell: 'F#5' }
+        ]
+      },
+      night: {
+        stepDur: 0.60,
+        chords: [
+          { pad: ['G3', 'B3', 'D4'], bass: 'G2', arp: ['D5', 'F#5', 'B4', 'G5'], bell: 'D6' },
+          { pad: ['E3', 'G3', 'B3'], bass: 'E2', arp: ['B4', 'D5', 'G5', 'F#5'], bell: 'B5' },
+          { pad: ['C3', 'E3', 'B3'], bass: 'C2', arp: ['G4', 'B4', 'E5', 'D5'], bell: 'G5' },
+          { pad: ['D3', 'F#3', 'A3'], bass: 'D2', arp: ['A4', 'D5', 'F#5', 'E5'], bell: 'A5' }
+        ]
+      }
+    };
+
+    class CozyAudioEngine {
+      constructor() {
+        this.ready = false;
+        this.muted = false;       // Controls SFX, Rain ambience & Viola effects
+        this.musicMuted = false;  // Controls cozy background music independently
+        this.bgmDucked = false;
+        this.bgmTimer = 0.2;
+        this.bgmStep = 0;
+
+        this.bgmGain = null;
+        this.bgmPadSynth = null;
+        this.bgmPluckSynth = null;
+        this.bgmBassSynth = null;
+        this.bgmBellSynth = null;
+
+        this.rainLoop = null;
+        this.brickSynth = null;
+        this.softSynth = null;
+        this.violaSynth = null;
+        this.violaHarmonySynth = null;
+        this.violaPizzSynth = null;
+        this.noiseSynth = null;
+      }
+
+      ensureReady() {
+        if (typeof Tone === 'undefined') return;
+        try {
+          if (Tone.context && Tone.context.state !== 'running') {
+            Tone.start();
+          }
+          if (this.ready) return;
+
+          // --- Cozy Background Music Bus (Warm Lowpass + Gentle Delay + Auto-Ducking Gain) ---
+          const initialBgmVol = this.musicMuted ? 0 : 0.72;
+          this.bgmGain = new Tone.Gain(initialBgmVol).toDestination();
+          const bgmMasterFilter = new Tone.Filter(2300, 'lowpass').connect(this.bgmGain);
+          const bgmDelay = new Tone.FeedbackDelay(0.28, 0.24).connect(bgmMasterFilter);
+          bgmDelay.wet.value = 0.22;
+
+          this.bgmPadSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.22, decay: 0.35, sustain: 0.45, release: 1.4 }
+          }).connect(bgmMasterFilter);
+          this.bgmPadSynth.volume.value = -22;
+
+          this.bgmPluckSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.012, decay: 0.28, sustain: 0.05, release: 0.55 }
+          }).connect(bgmDelay);
+          this.bgmPluckSynth.volume.value = -19;
+
+          this.bgmBassSynth = new Tone.Synth({
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.06, decay: 0.3, sustain: 0.4, release: 0.8 }
+          }).connect(bgmMasterFilter);
+          this.bgmBassSynth.volume.value = -20;
+
+          this.bgmBellSynth = new Tone.Synth({
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.008, decay: 0.45, sustain: 0.0, release: 0.9 }
+          }).connect(bgmDelay);
+          this.bgmBellSynth.volume.value = -24;
+
+          // --- Interactive SFX Instruments ---
+          this.brickSynth = new Tone.MembraneSynth({
+            pitchDecay: 0.03,
+            octaves: 2.2,
+            envelope: { attack: 0.004, decay: 0.14, sustain: 0, release: 0.08 }
+          }).toDestination();
+          this.brickSynth.volume.value = -12;
+
+          this.softSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.01, decay: 0.18, sustain: 0.12, release: 0.28 }
+          }).toDestination();
+          this.softSynth.volume.value = -15;
+
+          // --- Upgraded Expressive Chamber Viola Chain (Vibrato + Woody Filter + Hall Delay + Legato Portamento) ---
+          const violaDelay = new Tone.FeedbackDelay(0.19, 0.2).toDestination();
+          violaDelay.wet.value = 0.22;
+          const violaBodyFilter = new Tone.Filter({ frequency: 1950, type: 'lowpass', Q: 1.4 }).connect(violaDelay);
+          const violaWarmth = new Tone.Filter({ frequency: 340, type: 'peaking', gain: 4.5, Q: 1.0 }).connect(violaBodyFilter);
+          const violaVibrato = new Tone.Vibrato({ frequency: 5.3, depth: 0.14 }).connect(violaWarmth);
+
+          this.violaSynth = new Tone.Synth({
+            oscillator: { type: 'fatsawtooth', count: 2, spread: 9 },
+            portamento: 0.045,
+            envelope: { attack: 0.11, decay: 0.22, sustain: 0.72, release: 0.58 }
+          }).connect(violaVibrato);
+          this.violaSynth.volume.value = -12;
+
+          // Warm double-stop cello/viola lower harmony
+          const harmFilter = new Tone.Filter(1250, 'lowpass').connect(violaDelay);
+          this.violaHarmonySynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.16, decay: 0.25, sustain: 0.55, release: 0.75 }
+          }).connect(harmFilter);
+          this.violaHarmonySynth.volume.value = -18;
+
+          // Delicate pizzicato string pluck accompaniment
+          this.violaPizzSynth = new Tone.Synth({
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.005, decay: 0.18, sustain: 0, release: 0.2 }
+          }).connect(violaDelay);
+          this.violaPizzSynth.volume.value = -16;
+
+          this.noiseSynth = new Tone.NoiseSynth({
+            noise: { type: 'pink' },
+            envelope: { attack: 0.005, decay: 0.09, sustain: 0, release: 0.05 }
+          });
+          const noiseFilter = new Tone.Filter(1600, 'bandpass').toDestination();
+          this.noiseSynth.connect(noiseFilter);
+          this.noiseSynth.volume.value = -18;
+
+          const rainFilter = new Tone.Filter(900, 'lowpass').toDestination();
+          this.rainLoop = new Tone.Noise('brown').connect(rainFilter);
+          this.rainLoop.volume.value = -26;
+
+          this.ready = true;
+          if (state.env === 'rain' && !this.muted) {
+            this.setWeather('rain');
+          }
+        } catch (e) {}
+      }
+
+      getTargetBgmGain() {
+        if (this.musicMuted) return 0;
+        return this.bgmDucked ? 0.2 : 0.72;
+      }
+
+      toggleMusic() {
+        this.musicMuted = !this.musicMuted;
+        this.ensureReady();
+        try {
+          if (this.bgmGain) {
+            this.bgmGain.gain.rampTo(this.getTargetBgmGain(), 0.25);
+          }
+        } catch (e) {}
+        return this.musicMuted;
+      }
+
+      setMusicDucking(shouldDuck) {
+        if (this.bgmDucked === shouldDuck) return;
+        this.bgmDucked = shouldDuck;
+        try {
+          if (this.bgmGain && !this.musicMuted) {
+            this.bgmGain.gain.rampTo(this.getTargetBgmGain(), 0.35);
+          }
+        } catch (e) {}
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        try {
+          if (this.rainLoop) {
+            if (this.muted) this.rainLoop.stop();
+            else if (state.env === 'rain') this.rainLoop.start();
+          }
+        } catch (e) {}
+        return this.muted;
+      }
+
+      setWeather(envName) {
+        if (!this.ready || !this.rainLoop) return;
+        try {
+          if (envName === 'rain' && !this.muted) {
+            if (this.rainLoop.state !== 'started') this.rainLoop.start();
+          } else {
+            if (this.rainLoop.state === 'started') this.rainLoop.stop();
+          }
+        } catch (e) {}
+      }
+
+      updateBgm(dt, envName) {
+        if (!this.ready || this.musicMuted) return;
+        if (typeof Tone === 'undefined' || !Tone.context || Tone.context.state !== 'running') return;
+
+        const theme = BGM_THEMES[envName] || BGM_THEMES.sun;
+        this.bgmTimer -= dt;
+        if (this.bgmTimer > 0) return;
+
+        this.bgmTimer = theme.stepDur;
+        const barIdx = Math.floor(this.bgmStep / 4) % theme.chords.length;
+        const beatInBar = this.bgmStep % 4;
+        const chord = theme.chords[barIdx];
+        const now = Tone.now();
+
+        try {
+          // Warm Rhodes-like chord swell on beat 1 of each bar
+          if (beatInBar === 0 && this.bgmPadSynth) {
+            this.bgmPadSynth.triggerAttackRelease(chord.pad, theme.stepDur * 3.6, now, 0.55);
+          }
+
+          // Cozy soft bass anchor on beat 1 (and gentle bounce on beat 3 in sun mode)
+          if ((beatInBar === 0 || (envName === 'sun' && beatInBar === 2)) && this.bgmBassSynth) {
+            const vel = beatInBar === 0 ? 0.55 : 0.32;
+            this.bgmBassSynth.triggerAttackRelease(chord.bass, theme.stepDur * 1.8, now, vel);
+          }
+
+          // Delicate acoustic kalimba / ukulele arpeggio pluck
+          if (this.bgmPluckSynth && chord.arp && chord.arp[beatInBar]) {
+            const skip = envName === 'night' && beatInBar === 1;
+            if (!skip) {
+              const vel = beatInBar === 0 ? 0.5 : 0.34 + (beatInBar % 2) * 0.1;
+              this.bgmPluckSynth.triggerAttackRelease(chord.arp[beatInBar], theme.stepDur * 1.15, now, vel);
+            }
+          }
+
+          // Dreamy shimmer bell note on off-beats for nostalgic sparkle
+          if (this.bgmBellSynth && chord.bell) {
+            const triggerBell = (envName === 'night' && beatInBar === 2) ||
+              (envName === 'rain' && beatInBar === 3 && barIdx % 2 === 0) ||
+              (envName === 'sun' && beatInBar === 3 && barIdx % 2 === 1);
+            if (triggerBell) {
+              this.bgmBellSynth.triggerAttackRelease(chord.bell, theme.stepDur * 1.6, now, 0.38);
+            }
+          }
+        } catch (e) {}
+
+        this.bgmStep = (this.bgmStep + 1) % (theme.chords.length * 4);
+      }
+
+      playBrickKnock(col, row, isRibbed) {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.brickSynth) return;
+        try {
+          const pentatonic = ['C3', 'D3', 'E3', 'G3', 'A3', 'C4', 'D4'];
+          const idx = Math.abs(col * 3 + row * 2) % pentatonic.length;
+          if (isRibbed && this.softSynth) {
+            this.softSynth.triggerAttackRelease(pentatonic[idx], '16n');
+          } else {
+            this.brickSynth.triggerAttackRelease(pentatonic[idx], '16n');
+          }
+        } catch (e) {}
+      }
+
+      playCrack(stage) {
+        if (this.muted) return;
+        this.ensureReady();
+        try {
+          if (this.noiseSynth) this.noiseSynth.triggerAttackRelease('16n');
+          if (this.brickSynth) {
+            const notes = ['A2', 'G2', 'E2'];
+            this.brickSynth.triggerAttackRelease(notes[Math.max(0, Math.min(2, stage))], '16n');
+          }
+        } catch (e) {}
+      }
+
+      playSquish(highPitch = false) {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          this.softSynth.triggerAttackRelease(highPitch ? ['E4', 'A4'] : ['C4', 'F4'], '16n');
+        } catch (e) {}
+      }
+
+      playLeafRustle(bloom = false) {
+        if (this.muted) return;
+        this.ensureReady();
+        try {
+          if (this.noiseSynth) this.noiseSynth.triggerAttackRelease('32n');
+          if (bloom && this.softSynth) {
+            this.softSynth.triggerAttackRelease(['G5', 'B5'], '16n');
+          }
+        } catch (e) {}
+      }
+
+      playBugScurry() {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          this.softSynth.triggerAttackRelease('A5', '32n');
+        } catch (e) {}
+      }
+
+      playSparkle() {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          const now = Tone.now();
+          this.softSynth.triggerAttackRelease('E5', '16n', now);
+          this.softSynth.triggerAttackRelease('B5', '16n', now + 0.06);
+        } catch (e) {}
+      }
+
+      playWaterDrop() {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          this.softSynth.triggerAttackRelease('D5', '32n');
+        } catch (e) {}
+      }
+
+      playFlutter() {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          const now = Tone.now();
+          this.softSynth.triggerAttackRelease('G5', '32n', now);
+          this.softSynth.triggerAttackRelease('D6', '32n', now + 0.07);
+        } catch (e) {}
+      }
+
+      playWebPluck() {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          this.softSynth.triggerAttackRelease('A4', '16n');
+        } catch (e) {}
+      }
+
+      playChomp() {
+        if (this.muted) return;
+        this.ensureReady();
+        try {
+          if (this.noiseSynth) this.noiseSynth.triggerAttackRelease('16n');
+          if (this.brickSynth) this.brickSynth.triggerAttackRelease('G3', '32n');
+        } catch (e) {}
+      }
+
+      playPickup() {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          this.softSynth.triggerAttackRelease('C5', '32n');
+        } catch (e) {}
+      }
+
+      playDropOnJake() {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          const now = Tone.now();
+          this.softSynth.triggerAttackRelease('G4', '16n', now);
+          this.softSynth.triggerAttackRelease('C5', '16n', now + 0.07);
+        } catch (e) {}
+      }
+
+      playViolaNote(note) {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.violaSynth) return;
+        try {
+          this.violaSynth.triggerAttackRelease(note, '8n');
+        } catch (e) {}
+      }
+
+      playViolaStep(step) {
+        if (this.muted || !step) return;
+        this.ensureReady();
+        if (!this.violaSynth) return;
+        try {
+          const now = Tone.now();
+          const holdDur = Math.max(0.14, (step.dur || 0.42) * 0.94);
+          const vel = step.vel || 0.78;
+          if (step.note) {
+            this.violaSynth.triggerAttackRelease(step.note, holdDur, now, vel);
+          }
+          if (step.harm && this.violaHarmonySynth) {
+            this.violaHarmonySynth.triggerAttackRelease(step.harm, holdDur * 1.45, now, 0.42);
+          }
+          if (step.pizz && this.violaPizzSynth) {
+            this.violaPizzSynth.triggerAttackRelease(step.pizz, '8n', now, 0.55);
+          }
+        } catch (e) {}
+      }
+
+      playJake(type) {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          const now = Tone.now();
+          if (type === 'boop') {
+            this.softSynth.triggerAttackRelease('F4', '16n', now);
+            this.softSynth.triggerAttackRelease('C5', '16n', now + 0.05);
+          } else if (type === 'tickle') {
+            this.softSynth.triggerAttackRelease('E5', '32n', now);
+            this.softSynth.triggerAttackRelease('G5', '32n', now + 0.06);
+          } else if (type === 'stretch') {
+            this.softSynth.triggerAttackRelease('D4', '8n', now);
+          } else {
+            this.softSynth.triggerAttackRelease('G4', '16n', now);
+          }
+        } catch (e) {}
+      }
+
+      playJakeVoice(mood) {
+        if (this.muted) return;
+        this.ensureReady();
+        if (!this.softSynth) return;
+        try {
+          const map = {
+            happy: 'E4',
+            cool: 'D4',
+            love: 'G4',
+            starry: 'A4',
+            scared: 'C5',
+            sleepy: 'A3',
+            hungry: 'F4'
+          };
+          this.softSynth.triggerAttackRelease(map[mood] || 'C4', '16n');
+        } catch (e) {}
+      }
+    }
+
+    const sound = new CozyAudioEngine();
+
+    // --------------------------------------------------------------------------
+    // 2B. JAKE VOICE ACTING ENGINE (SINGLE UNIFIED VOICE + FASTER PACE)
+    // --------------------------------------------------------------------------
+    const JAKE_SINGLE_VOICE = 'Algenib';
+    const JAKE_SPEED_LEVELS = [1.25, 1.4, 1.1];
+
+    const MOOD_VOICE_CUES = {
+      chill: 'thoải mái',
+      happy: 'vui vẻ',
+      cool: 'tự tin dí dỏm',
+      love: 'ấm áp dễ thương',
+      starry: 'hào hứng trầm trồ',
+      smug: 'hài hước kiểu anh trai',
+      scared: 'giật mình vui nhộn',
+      cry_laugh: 'bật cười sảng khoái',
+      dizzy: 'hơi choáng vui nhộn',
+      hungry: 'háo hức thèm ăn',
+      crosseyed: 'buồn cười nhột nhạt',
+      boop: 'bất ngờ dễ thương',
+      surprised: 'ngạc nhiên sôi nổi',
+      sleepy: 'ngái ngủ nhẹ nhàng'
+    };
+
+    function base64ToArrayBuffer(base64) {
+      const binaryString = atob(base64);
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      return bytes.buffer;
+    }
+
+    function pcmToWav(pcm16, sampleRate = 24000) {
+      const numChannels = 1;
+      const bitsPerSample = 16;
+      const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+      const blockAlign = numChannels * (bitsPerSample / 8);
+      const dataSize = pcm16.length * 2;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, byteRate, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, bitsPerSample, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+
+      let offset = 44;
+      for (let i = 0; i < pcm16.length; i++) {
+        view.setInt16(offset, pcm16[i], true);
+        offset += 2;
+      }
+
+      return new Blob([buffer], { type: 'audio/wav' });
+    }
+
+    class JakeVoiceEngine {
+      constructor() {
+        this.enabled = true;
+        this.mode = 'ai'; // 'ai' (Gemini TTS + smart prefetch) | 'instant' (0ms browser speech)
+        this.speedIdx = 0;
+        this.requestId = 0;
+        this.currentAudio = null;
+        this.fallbackVoice = null;
+        this.cache = new Map();
+        this.inFlight = new Map();
+        this.prefetchQueue = [];
+        this.isPrefetching = false;
+        this.foregroundFetching = false;
+        this.activeAbort = null;
+        this.maxCacheSize = 70;
+      }
+
+      get currentSpeed() {
+        return JAKE_SPEED_LEVELS[this.speedIdx % JAKE_SPEED_LEVELS.length];
+      }
+
+      cycleSpeed() {
+        this.speedIdx = (this.speedIdx + 1) % JAKE_SPEED_LEVELS.length;
+        if (this.currentAudio) {
+          this.currentAudio.playbackRate = this.currentSpeed;
+        }
+        return this.currentSpeed;
+      }
+
+      toggleMode() {
+        this.mode = this.mode === 'ai' ? 'instant' : 'ai';
+        this.stop();
+        return this.mode;
+      }
+
+      cleanTextForSpeech(raw) {
+        return String(raw || '')
+          .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
+          .replace(/[♪~]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      getCacheKey(cleanText) {
+        return `${JAKE_SINGLE_VOICE}|${cleanText}`;
+      }
+
+      storeInCache(cacheKey, audioUrl) {
+        if (!audioUrl) return;
+        if (this.cache.size >= this.maxCacheSize) {
+          const firstKey = this.cache.keys().next().value;
+          const oldUrl = this.cache.get(firstKey);
+          this.cache.delete(firstKey);
+          try { URL.revokeObjectURL(oldUrl); } catch (e) {}
+        }
+        this.cache.set(cacheKey, audioUrl);
+      }
+
+      updateVoiceStatusUI(mode) {
+        const badge = document.getElementById('jakeVoiceStatus');
+        if (!badge) return;
+        if (mode === 'loading') {
+          badge.textContent = '🎙️ Đang lấy hơi...';
+          badge.classList.remove('hidden');
+          badge.classList.add('voice-pulse');
+        } else if (mode === 'speaking') {
+          badge.textContent = '🔊 Jake đang nói';
+          badge.classList.remove('hidden');
+          badge.classList.add('voice-pulse');
+        } else {
+          badge.classList.add('hidden');
+          badge.classList.remove('voice-pulse');
+        }
+        updateSpeechPosition();
+      }
+
+      stop() {
+        this.requestId++;
+        if (this.activeAbort) {
+          try { this.activeAbort.abort(); } catch (e) {}
+          this.activeAbort = null;
+        }
+        this.foregroundFetching = false;
+        if (this.currentAudio) {
+          try {
+            this.currentAudio.pause();
+            this.currentAudio.currentTime = 0;
+          } catch (e) {}
+          this.currentAudio = null;
+        }
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        state.jake.isSpeaking = false;
+        this.updateVoiceStatusUI('idle');
+      }
+
+      async fetchTtsAudioUrl(cleanText, mood, signal = null) {
+        const cue = MOOD_VOICE_CUES[mood] || MOOD_VOICE_CUES.chill;
+        const payload = {
+          contents: [{
+            parts: [{
+              text: `Đọc tiếng Việt nhanh gọn, hoạt bát (${cue}): ${cleanText}`
+            }]
+          }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: JAKE_SINGLE_VOICE }
+              }
+            }
+          },
+          model: 'gemini-2.5-flash-preview-tts'
+        };
+
+        const apiKey = '';
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+        const delays = [1000, 2000, 4000];
+        for (let attempt = 0; attempt <= delays.length; attempt++) {
+          if (signal && signal.aborted) return null;
+          try {
+            const response = await fetch(apiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              signal: signal || undefined
+            });
+
+            if (!response.ok) {
+              if ((response.status === 429 || response.status >= 500) && attempt < delays.length) {
+                await new Promise((r) => setTimeout(r, delays[attempt]));
+                continue;
+              }
+              return null;
+            }
+
+            const result = await response.json();
+            const part = result?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+            const audioData = part?.inlineData?.data;
+            const mimeType = part?.inlineData?.mimeType || 'audio/L16;rate=24000';
+
+            if (audioData && mimeType.startsWith('audio/')) {
+              const rateMatch = mimeType.match(/rate=(\d+)/i);
+              const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+              const pcmBuffer = base64ToArrayBuffer(audioData);
+              const pcm16 = new Int16Array(pcmBuffer, 0, Math.floor(pcmBuffer.byteLength / 2));
+              const wavBlob = pcmToWav(pcm16, sampleRate);
+              return URL.createObjectURL(wavBlob);
+            }
+            return null;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return null;
+            if (attempt < delays.length) {
+              await new Promise((r) => setTimeout(r, delays[attempt]));
+              continue;
+            }
+            return null;
+          }
+        }
+        return null;
+      }
+
+      // Silently prefetch upcoming lines in the background so Jake replies with 0ms wait
+      prefetch(rawText, mood = 'chill', highPriority = false) {
+        if (!this.enabled || this.mode !== 'ai' || sound.muted) return;
+        const cleanText = this.cleanTextForSpeech(rawText);
+        if (!cleanText) return;
+        const cacheKey = this.getCacheKey(cleanText);
+        if (this.cache.has(cacheKey) || this.inFlight.has(cacheKey)) return;
+
+        const existingIdx = this.prefetchQueue.findIndex((q) => q.cacheKey === cacheKey);
+        if (existingIdx >= 0) {
+          if (highPriority && existingIdx > 0) {
+            const [item] = this.prefetchQueue.splice(existingIdx, 1);
+            this.prefetchQueue.unshift(item);
+          }
+          return;
+        }
+
+        const entry = { cacheKey, cleanText, mood };
+        if (highPriority) this.prefetchQueue.unshift(entry);
+        else this.prefetchQueue.push(entry);
+
+        if (this.prefetchQueue.length > 8) {
+          this.prefetchQueue.length = 8;
+        }
+        this.drainPrefetchQueue();
+      }
+
+      async drainPrefetchQueue() {
+        if (this.isPrefetching) return;
+        this.isPrefetching = true;
+        try {
+          while (this.prefetchQueue.length > 0 && this.enabled && this.mode === 'ai' && !sound.muted) {
+            if (this.foregroundFetching) {
+              await new Promise((r) => setTimeout(r, 150));
+              continue;
+            }
+            const next = this.prefetchQueue.shift();
+            if (!next || this.cache.has(next.cacheKey) || this.inFlight.has(next.cacheKey)) continue;
+
+            const promise = this.fetchTtsAudioUrl(next.cleanText, next.mood, null)
+              .then((url) => {
+                if (url) this.storeInCache(next.cacheKey, url);
+                return url;
+              })
+              .finally(() => {
+                this.inFlight.delete(next.cacheKey);
+              });
+
+            this.inFlight.set(next.cacheKey, promise);
+            await promise;
+            // Small pause between background prefetches to stay friendly with rate limits
+            await new Promise((r) => setTimeout(r, 180));
+          }
+        } finally {
+          this.isPrefetching = false;
+        }
+      }
+
+      speakBrowserFallback(cleanText, myReqId) {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+          this.updateVoiceStatusUI('idle');
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(cleanText);
+          utter.lang = 'vi-VN';
+          // Fixed pitch and faster rate for consistent single-voice fallback
+          utter.pitch = 0.88;
+          utter.rate = Math.min(2.0, this.currentSpeed * 1.05);
+
+          if (!this.fallbackVoice) {
+            const voices = window.speechSynthesis.getVoices() || [];
+            this.fallbackVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('vi')) || null;
+          }
+          if (this.fallbackVoice) utter.voice = this.fallbackVoice;
+
+          utter.onstart = () => {
+            if (myReqId !== this.requestId) return;
+            state.jake.isSpeaking = true;
+            this.updateVoiceStatusUI('speaking');
+          };
+          utter.onend = () => {
+            if (myReqId !== this.requestId) return;
+            state.jake.isSpeaking = false;
+            this.updateVoiceStatusUI('idle');
+          };
+          utter.onerror = () => {
+            if (myReqId !== this.requestId) return;
+            state.jake.isSpeaking = false;
+            this.updateVoiceStatusUI('idle');
+          };
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          state.jake.isSpeaking = false;
+          this.updateVoiceStatusUI('idle');
+        }
+      }
+
+      playUrl(audioUrl, myReqId) {
+        if (myReqId !== this.requestId || !this.enabled || sound.muted) return;
+        const audio = new Audio(audioUrl);
+        audio.volume = 0.96;
+        audio.preservesPitch = true;
+        audio.mozPreservesPitch = true;
+        audio.webkitPreservesPitch = true;
+        audio.playbackRate = this.currentSpeed;
+        this.currentAudio = audio;
+
+        audio.addEventListener('play', () => {
+          if (myReqId !== this.requestId) return;
+          state.jake.isSpeaking = true;
+          this.updateVoiceStatusUI('speaking');
+        });
+
+        const onDone = () => {
+          if (myReqId !== this.requestId) return;
+          state.jake.isSpeaking = false;
+          if (this.currentAudio === audio) this.currentAudio = null;
+          this.updateVoiceStatusUI('idle');
+        };
+
+        audio.addEventListener('ended', onDone);
+        audio.addEventListener('error', onDone);
+
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            onDone();
+          });
+        }
+      }
+
+      async speak(rawText, mood = 'chill') {
+        if (!this.enabled || sound.muted || !state.userInteracted) return;
+        const cleanText = this.cleanTextForSpeech(rawText);
+        if (!cleanText) return;
+
+        this.stop();
+        const myReqId = this.requestId;
+
+        // Instant 0ms mode via unified browser speech
+        if (this.mode === 'instant') {
+          this.speakBrowserFallback(cleanText, myReqId);
+          return;
+        }
+
+        const cacheKey = this.getCacheKey(cleanText);
+
+        // 1. Instant hit from cache (0ms latency)
+        if (this.cache.has(cacheKey)) {
+          this.playUrl(this.cache.get(cacheKey), myReqId);
+          return;
+        }
+
+        // 2. Reuse already in-flight prefetch request so we don't wait twice
+        if (this.inFlight.has(cacheKey)) {
+          this.updateVoiceStatusUI('loading');
+          const sharedUrl = await this.inFlight.get(cacheKey);
+          if (myReqId !== this.requestId || !this.enabled || sound.muted) return;
+          if (sharedUrl) {
+            this.playUrl(sharedUrl, myReqId);
+          } else {
+            this.speakBrowserFallback(cleanText, myReqId);
+          }
+          return;
+        }
+
+        // 3. New foreground fetch with immediate vocal cue & AbortController for rapid clicks
+        sound.playJakeVoice(mood);
+        this.updateVoiceStatusUI('loading');
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        this.activeAbort = controller;
+        this.foregroundFetching = true;
+
+        const fetchPromise = this.fetchTtsAudioUrl(cleanText, mood, controller ? controller.signal : null)
+          .then((url) => {
+            if (url) this.storeInCache(cacheKey, url);
+            return url;
+          })
+          .finally(() => {
+            this.inFlight.delete(cacheKey);
+            if (this.activeAbort === controller) {
+              this.activeAbort = null;
+              this.foregroundFetching = false;
+            }
+          });
+
+        this.inFlight.set(cacheKey, fetchPromise);
+        const audioUrl = await fetchPromise;
+        if (myReqId !== this.requestId || !this.enabled || sound.muted) return;
+
+        if (audioUrl) {
+          this.playUrl(audioUrl, myReqId);
+        } else {
+          this.speakBrowserFallback(cleanText, myReqId);
+        }
+      }
+    }
+
+    const jakeVoice = new JakeVoiceEngine();
+
+    // --------------------------------------------------------------------------
+    // 3. CANVAS SETUP, DETERMINISTIC PRNG & GLOBAL STATE
+    // --------------------------------------------------------------------------
+    const canvas = document.getElementById('wallCanvas');
+    const ctx = canvas.getContext('2d');
+    const pixelCanvas = document.createElement('canvas');
+    const pCtx = pixelCanvas.getContext('2d');
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    const state = {
+      vWidth: 210,
+      vHeight: 370,
+      pixelScale: 2,
+      time: 0,
+      env: 'sun',        // 'sun' | 'rain' | 'night'
+      tool: 'hand',      // 'hand' | 'water' | 'crumb'
+      sparklesCaught: 0,
+      discoveries: new Set(),
+      seed: 4219,
+      bricks: [],
+      mossPatches: [],
+      vines: [],
+      bugs: [],
+      sparkles: [],
+      crumbs: [],
+      particles: [],
+      rainDrops: [],
+      brickTapCombo: 0,
+      lastBrickTapTime: 0,
+      chatOpen: false,
+      activeStoryId: 'brick_episode',
+      heldItem: null,
+      pendingGrab: null,
+      radioChapter: 0,
+      interactionsForStory: 0,
+      lastNarrateTime: -10,
+      moodCycleIdx: 0,
+      userInteracted: false,
+      lastSpokenText: '',
+      afkTimer: 0,
+      afkThreshold: 3.0,
+      afkOrder: [],
+      afkCursor: 0,
+      jake: {
+        x: 0,
+        y: 0,
+        w: BRICK_W,
+        h: BRICK_H,
+        mood: 'chill',
+        hoverMood: null,
+        moodTimer: 0,
+        blinkTimer: 2.6,
+        blinkDuration: 0,
+        eyeOffsetX: 0,
+        eyeOffsetY: 0,
+        stretchX: 0,
+        stretchY: 0,
+        velStretchX: 0,
+        velStretchY: 0,
+        squash: 0,
+        velSquash: 0,
+        blush: 0,
+        snoutWiggle: 0,
+        speechTimer: 0,
+        zzzTimer: 0,
+        chewTimer: 0,
+        violaTimer: 0,
+        violaNoteTimer: 0,
+        violaStep: 0,
+        violaPieceIdx: 0,
+        activeViolaPiece: 0,
+        accessory: null,
+        accessoryTimer: 0,
+        accessoryColor: '#ff7b9c',
+        perchedBug: null,
+        perchedTimer: 0,
+        perchedColorIdx: 0,
+        tremble: 0,
+        isSpeaking: false
+      },
+      pointer: {
+        down: false,
+        active: false,
+        x: 0,
+        y: 0,
+        startX: 0,
+        startY: 0,
+        lastX: 0,
+        lastY: 0,
+        tickleDist: 0,
+        draggingJake: false
+      }
+    };
+
+    // 3 Curated Expressive Viola Pieces (alto/tenor register, lyrical phrasing & accompaniment)
+    const VIOLA_PIECES = [
+      {
+        title: 'Chiều Nắng Trên Tường Gạch',
+        quote: 'Lên nhạc nào! Bản "Chiều Nắng Trên Tường Gạch" với tiếng Viola rung dây ấm áp dành riêng cho bạn!',
+        notes: [
+          { note: 'D4', dur: 0.48, harm: ['G3', 'B3'], pizz: 'G2', vel: 0.72 },
+          { note: 'G4', dur: 0.62, vel: 0.82 },
+          { note: 'A4', dur: 0.36, vel: 0.76 },
+          { note: 'B4', dur: 0.74, harm: ['E3', 'B3'], pizz: 'E2', vel: 0.88 },
+          { note: 'A4', dur: 0.38, vel: 0.74 },
+          { note: 'G4', dur: 0.46, vel: 0.78 },
+          { note: 'E4', dur: 0.78, harm: ['C3', 'G3'], pizz: 'C2', vel: 0.84 },
+          { note: 'G4', dur: 0.42, vel: 0.76 },
+          { note: 'F#4', dur: 0.82, harm: ['D3', 'A3'], pizz: 'D2', vel: 0.82 },
+          { note: 'D4', dur: 0.44, vel: 0.70 },
+          { note: 'B4', dur: 0.56, harm: ['G3', 'D4'], pizz: 'G2', vel: 0.86 },
+          { note: 'D5', dur: 0.68, vel: 0.92 },
+          { note: 'C5', dur: 0.40, harm: ['C3', 'G3'], pizz: 'C2', vel: 0.84 },
+          { note: 'B4', dur: 0.42, vel: 0.80 },
+          { note: 'A4', dur: 0.62, harm: ['D3', 'F#3'], pizz: 'D2', vel: 0.82 },
+          { note: 'G4', dur: 1.05, harm: ['G3', 'B3', 'D4'], pizz: 'G2', vel: 0.86 }
+        ]
+      },
+      {
+        title: 'Khúc Ru Chú Thỏ Nhỏ',
+        quote: 'Giai điệu êm dịu này mình viết tặng chú thỏ dũng cảm vượt bão ngoài kia đó, nghe thử nhé!',
+        notes: [
+          { note: 'B4', dur: 0.62, harm: ['E3', 'G3'], pizz: 'E2', vel: 0.76 },
+          { note: 'A4', dur: 0.44, vel: 0.72 },
+          { note: 'G4', dur: 0.72, vel: 0.82 },
+          { note: 'F#4', dur: 0.52, harm: ['D3', 'A3'], pizz: 'D2', vel: 0.78 },
+          { note: 'E4', dur: 0.85, harm: ['C3', 'G3'], pizz: 'C2', vel: 0.84 },
+          { note: 'G4', dur: 0.45, vel: 0.74 },
+          { note: 'A4', dur: 0.58, harm: ['A2', 'E3'], pizz: 'A2', vel: 0.80 },
+          { note: 'B4', dur: 0.76, harm: ['B2', 'F#3'], pizz: 'B2', vel: 0.85 },
+          { note: 'D5', dur: 0.66, harm: ['G3', 'B3'], pizz: 'G2', vel: 0.88 },
+          { note: 'C5', dur: 0.44, vel: 0.80 },
+          { note: 'B4', dur: 0.54, harm: ['C3', 'G3'], pizz: 'C2', vel: 0.82 },
+          { note: 'A4', dur: 0.54, harm: ['D3', 'F#3'], pizz: 'D2', vel: 0.78 },
+          { note: 'G4', dur: 0.58, vel: 0.76 },
+          { note: 'E4', dur: 1.15, harm: ['E3', 'G3', 'B3'], pizz: 'E2', vel: 0.82 }
+        ]
+      },
+      {
+        title: 'Vũ Điệu Bánh Kếp',
+        quote: 'Đổi không khí sang một điệu Viola nhảy nhót vui tươi kiểu bánh kếp thịt xông khói nè!',
+        notes: [
+          { note: 'G4', dur: 0.34, harm: ['C3', 'G3'], pizz: 'C2', vel: 0.82 },
+          { note: 'E4', dur: 0.32, vel: 0.76 },
+          { note: 'G4', dur: 0.34, pizz: 'G2', vel: 0.84 },
+          { note: 'C5', dur: 0.52, harm: ['C3', 'E3'], pizz: 'C2', vel: 0.90 },
+          { note: 'B4', dur: 0.32, vel: 0.80 },
+          { note: 'A4', dur: 0.34, harm: ['F3', 'C4'], pizz: 'F2', vel: 0.84 },
+          { note: 'G4', dur: 0.48, pizz: 'C2', vel: 0.82 },
+          { note: 'A4', dur: 0.32, harm: ['D3', 'A3'], pizz: 'D2', vel: 0.80 },
+          { note: 'B4', dur: 0.34, vel: 0.84 },
+          { note: 'D5', dur: 0.54, harm: ['G3', 'B3'], pizz: 'G2', vel: 0.92 },
+          { note: 'C5', dur: 0.34, vel: 0.84 },
+          { note: 'A4', dur: 0.34, harm: ['F3', 'A3'], pizz: 'F2', vel: 0.82 },
+          { note: 'G4', dur: 0.36, pizz: 'G2', vel: 0.80 },
+          { note: 'E4', dur: 0.34, vel: 0.78 },
+          { note: 'D4', dur: 0.42, harm: ['G3', 'B3'], pizz: 'G2', vel: 0.80 },
+          { note: 'C4', dur: 0.95, harm: ['C3', 'E3', 'G3'], pizz: 'C2', vel: 0.88 }
+        ]
+      }
+    ];
+
+    // --------------------------------------------------------------------------
+    // 4. PROCEDURAL WALL, MOSS, VINES & 6-SPECIES ECOSYSTEM GENERATOR
+    // --------------------------------------------------------------------------
+    function createSparkle() {
+      return {
+        x: Math.random() * state.vWidth,
+        y: Math.random() * state.vHeight,
+        vx: (Math.random() - 0.5) * 4,
+        vy: -3 - Math.random() * 5,
+        phase: Math.random() * Math.PI * 2
+      };
+    }
+
+    function spawnBug(species, x, y, extra = {}) {
+      const base = {
+        species,
+        x,
+        y,
+        vx: (Math.random() < 0.5 ? -1 : 1) * (species === 'ant' ? 16 : species === 'caterpillar' ? 6 : 11),
+        vy: (Math.random() - 0.5) * 4,
+        legPhase: Math.random() * 10,
+        wingPhase: Math.random() * 10,
+        turnTimer: 1 + Math.random() * 2,
+        curlTimer: 0,
+        scurryTimer: 0,
+        flyTimer: 0,
+        perchTimer: 0,
+        carryingCrumb: false,
+        taps: 0,
+        held: false,
+        colorIdx: Math.floor(Math.random() * PALETTE.butterfly.length),
+        anchorX: x,
+        anchorY: Math.max(0, y - 34),
+        dropLen: 34,
+        targetDropLen: 34,
+        swayAngle: 0,
+        swayVel: 0,
+        reelTimer: 0,
+        ...extra
+      };
+      state.bugs.push(base);
+      return base;
+    }
+
+    function initWorld(preserveDiscoveries = false) {
+      const rect = canvas.getBoundingClientRect();
+      const cssW = Math.max(320, Math.round(rect.width || window.innerWidth || 360));
+      const cssH = Math.max(320, Math.round(rect.height || window.innerHeight || 640));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.max(1, Math.round(cssW * dpr));
+      canvas.height = Math.max(1, Math.round(cssH * dpr));
+
+      // Keep crisp chunky pixel aesthetic matching the reference video on mobile & desktop
+      const targetPixelScale = cssW < 520 ? 2.2 : cssW < 900 ? 2.6 : 3.0;
+      state.pixelScale = targetPixelScale;
+      state.vWidth = Math.max(160, Math.round(cssW / targetPixelScale));
+      state.vHeight = Math.max(180, Math.round(cssH / targetPixelScale));
+
+      pixelCanvas.width = state.vWidth;
+      pixelCanvas.height = state.vHeight;
+
+      const rand = mulberry32(state.seed);
+      state.bricks = [];
+      state.mossPatches = [];
+      state.vines = [];
+      state.bugs = [];
+      state.crumbs = [];
+      state.particles = [];
+
+      // Center Jake the Brick right in the middle of the wall
+      const jakeX = Math.round((state.vWidth - BRICK_W) / 2);
+      const jakeY = Math.round((state.vHeight - BRICK_H) / 2);
+      state.jake.x = jakeX;
+      state.jake.y = jakeY;
+
+      const stepX = BRICK_W + MORTAR;
+      const stepY = BRICK_H + MORTAR;
+      const colsHalf = Math.ceil(state.vWidth / stepX) + 1;
+      const rowsHalf = Math.ceil(state.vHeight / stepY) + 1;
+
+      const secretTypes = ['eyes', 'gem', 'snail', 'worm'];
+      const bloomColors = ['#ff7b9c', '#ffe066', '#85d6ff', '#d49eff'];
+
+      for (let r = -rowsHalf; r <= rowsHalf; r++) {
+        const rowShift = Math.abs(r) % 2 === 1 ? Math.floor(stepX / 2) : 0;
+        for (let c = -colsHalf; c <= colsHalf; c++) {
+          if (r === 0 && c === 0) continue; // Reserved for Jake!
+
+          const bx = jakeX + c * stepX + rowShift;
+          const by = jakeY + r * stepY;
+          if (bx + BRICK_W < -14 || bx > state.vWidth + 14 || by + BRICK_H < -14 || by > state.vHeight + 14) {
+            continue;
+          }
+
+          const toneIdx = Math.floor(rand() * PALETTE.bricks.length);
+          const isRibbed = rand() < 0.22;
+          const hasCrack = !isRibbed && rand() < 0.26;
+          const isLoose = !hasCrack && rand() < 0.14;
+
+          let crackPath = null;
+          if (hasCrack) {
+            const fromTop = rand() < 0.5;
+            const startX = 12 + Math.floor(rand() * (BRICK_W - 24));
+            const startY = fromTop ? 1 : BRICK_H - 2;
+            const dirY = fromTop ? 1 : -1;
+            const dirX = rand() < 0.5 ? 1 : -1;
+            crackPath = [
+              { x: startX, y: startY },
+              { x: startX + dirX * (3 + Math.floor(rand() * 4)), y: startY + dirY * 5 },
+              { x: startX + dirX * (1 + Math.floor(rand() * 5)), y: startY + dirY * 10 },
+              { x: startX + dirX * (5 + Math.floor(rand() * 6)), y: startY + dirY * 15 }
+            ];
+          }
+
+          const speckles = [];
+          const specCount = 3 + Math.floor(rand() * 4);
+          for (let s = 0; s < specCount; s++) {
+            speckles.push({
+              x: 4 + Math.floor(rand() * (BRICK_W - 8)),
+              y: 4 + Math.floor(rand() * (BRICK_H - 8)),
+              hi: rand() < 0.5
+            });
+          }
+
+          state.bricks.push({
+            col: c,
+            row: r,
+            x: bx,
+            y: by,
+            w: BRICK_W,
+            h: BRICK_H,
+            toneIdx,
+            isRibbed,
+            hasCrack,
+            crackPath,
+            crackStage: 0,
+            secretType: secretTypes[Math.floor(rand() * secretTypes.length)],
+            secretTimer: 0,
+            isLoose,
+            pushedIn: false,
+            pressAnim: 0,
+            shakeTimer: 0,
+            speckles
+          });
+
+          // Spawn squishy dripping moss patches along mortar seams (like the video)
+          const nearJakeEdge = (r === -1 && Math.abs(c) <= 1) || (r === 0 && Math.abs(c) === 1);
+          if ((rand() < 0.22 || (nearJakeEdge && rand() < 0.45)) && bx > -10 && bx < state.vWidth - 10 && by > 6 && by < state.vHeight - 16) {
+            const mw = 14 + Math.floor(rand() * 14);
+            const mh = 6 + Math.floor(rand() * 5);
+            const dripH = 7 + Math.floor(rand() * 10);
+            state.mossPatches.push({
+              x: bx + 6 + Math.floor(rand() * Math.max(4, BRICK_W - mw - 12)),
+              y: by - 2,
+              w: mw,
+              h: mh,
+              dripH,
+              squish: 0,
+              squishVel: 0,
+              mushrooms: rand() < 0.2 ? 1 : 0,
+              dripTimer: 2 + rand() * 5
+            });
+          }
+
+          // Spawn creeping vines & weeds sprouting from mortar gaps
+          if (rand() < 0.24 && bx > 4 && bx < state.vWidth - 18 && by > 14 && by < state.vHeight - 14) {
+            const dir = rand() < 0.5 ? 1 : -1;
+            const leafCount = 4 + Math.floor(rand() * 4);
+            const hasRoots = (r === 1 && Math.abs(c) <= 1) || rand() < 0.35;
+            state.vines.push({
+              x: bx + 10 + Math.floor(rand() * (BRICK_W - 20)),
+              y: by,
+              dir,
+              leafCount,
+              hasRoots,
+              sway: 0,
+              swayVel: 0,
+              blooms: rand() < 0.15 ? 1 : 0,
+              bloomColor: bloomColors[Math.floor(rand() * bloomColors.length)]
+            });
+          }
+        }
+      }
+
+      // Guarantee a signature root-vine right under Jake & a moss drip near Jake's upper-left like the video
+      state.vines.push({
+        x: jakeX + 10,
+        y: jakeY + BRICK_H + MORTAR,
+        dir: -1,
+        leafCount: 6,
+        hasRoots: true,
+        sway: 0,
+        swayVel: 0,
+        blooms: 0,
+        bloomColor: '#ff7b9c'
+      });
+
+      state.mossPatches.push({
+        x: jakeX - 18,
+        y: jakeY - 12,
+        w: 22,
+        h: 8,
+        dripH: 15,
+        squish: 0,
+        squishVel: 0,
+        mushrooms: 0,
+        dripTimer: 2.5
+      });
+
+      // Spawn rich ecosystem of 6 insect species!
+      // 1. Signature dark beetle crawling near Jake's eye (exact nod to video!)
+      spawnBug('beetle', jakeX + BRICK_W - 14, jakeY - 1, { vx: -7, vy: 1 });
+      spawnBug('beetle', Math.max(18, jakeX - 30), Math.min(state.vHeight - 25, jakeY + 46));
+      spawnBug('beetle', Math.min(state.vWidth - 18, jakeX + BRICK_W + 32), Math.max(25, jakeY - 40));
+
+      // 2. Lucky Red Ladybugs
+      spawnBug('ladybug', Math.max(20, jakeX - 38), Math.max(26, jakeY - 34));
+      spawnBug('ladybug', Math.min(state.vWidth - 20, jakeX + BRICK_W + 26), Math.min(state.vHeight - 30, jakeY + 54));
+
+      // 3. Busy Red-Brown Worker Ants
+      spawnBug('ant', Math.max(12, jakeX - 24), jakeY + BRICK_H + 1, { vx: 14, vy: 0 });
+      spawnBug('ant', Math.min(state.vWidth - 14, jakeX + BRICK_W + 16), jakeY - 1, { vx: -15, vy: 0 });
+
+      // 4. Bouncy Silk-Hanging Spiders
+      const spX1 = Math.max(22, jakeX - 22);
+      const spX2 = Math.min(state.vWidth - 22, jakeX + BRICK_W + 26);
+      spawnBug('spider', spX1, Math.max(24, jakeY - 42), {
+        anchorX: spX1,
+        anchorY: Math.max(0, jakeY - 78),
+        dropLen: 34,
+        targetDropLen: 34
+      });
+      spawnBug('spider', spX2, Math.max(24, jakeY - 26), {
+        anchorX: spX2,
+        anchorY: Math.max(0, jakeY - 68),
+        dropLen: 38,
+        targetDropLen: 38
+      });
+
+      // 5. Plump Green Caterpillars (can morph into butterflies!)
+      spawnBug('caterpillar', Math.max(18, jakeX - 18), Math.min(state.vHeight - 22, jakeY + BRICK_H + 22));
+      spawnBug('caterpillar', Math.min(state.vWidth - 18, jakeX + BRICK_W + 20), Math.max(24, jakeY - 12));
+
+      // 6. Floating Butterfly
+      spawnBug('butterfly', Math.min(state.vWidth - 20, jakeX + BRICK_W + 14), Math.max(20, jakeY - 22));
+
+      // Floating golden dust sparkles / night fireflies
+      state.sparkles = [];
+      const sparkleTotal = Math.max(14, Math.floor((state.vWidth * state.vHeight) / 4800));
+      for (let i = 0; i < sparkleTotal; i++) {
+        state.sparkles.push(createSparkle());
+      }
+
+      // Rain drops pool
+      state.rainDrops = [];
+      for (let i = 0; i < 48; i++) {
+        state.rainDrops.push({
+          x: Math.random() * (state.vWidth + 40),
+          y: Math.random() * state.vHeight,
+          len: 5 + Math.random() * 6,
+          speed: 130 + Math.random() * 60
+        });
+      }
+
+      if (!preserveDiscoveries) {
+        state.discoveries.clear();
+        state.sparklesCaught = 0;
+        document.getElementById('discoveryCount').textContent = '0';
+        document.getElementById('sparkleCount').textContent = '0';
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 5. PARTICLES, DISCOVERIES, SPEECH & STORY ENGINE
+    // --------------------------------------------------------------------------
+    function spawnParticles(x, y, color, count = 6, speed = 26, gravity = 60, size = 1.2) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = speed * (0.35 + Math.random() * 0.85);
+        state.particles.push({
+          kind: 'dot',
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 8,
+          gravity,
+          color,
+          size: Math.max(1, Math.round(size)),
+          life: 0.45 + Math.random() * 0.45,
+          maxLife: 0.9
+        });
+      }
+    }
+
+    function spawnHeart(x, y) {
+      state.particles.push({
+        kind: 'heart',
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 10,
+        vy: -18 - Math.random() * 10,
+        gravity: -4,
+        color: '#ff6688',
+        size: 1,
+        life: 1.15,
+        maxLife: 1.15
+      });
+    }
+
+    function spawnMusicNote(x, y) {
+      const colors = ['#ffe46b', '#ff85b3', '#7ce0ff', '#a8ff8c'];
+      state.particles.push({
+        kind: 'note',
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -16 - Math.random() * 10,
+        gravity: -2,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        size: 1,
+        life: 1.25,
+        maxLife: 1.25
+      });
+    }
+
+    function spawnZzz(x, y) {
+      state.particles.push({
+        kind: 'zzz',
+        x,
+        y,
+        vx: 4,
+        vy: -11,
+        gravity: 0,
+        color: '#fff2bd',
+        size: 1,
+        life: 1.4,
+        maxLife: 1.4
+      });
+    }
+
+    function spawnFallingLeaf(x, y) {
+      state.particles.push({
+        kind: 'leaf',
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 16,
+        vy: 8 + Math.random() * 8,
+        gravity: 14,
+        color: Math.random() < 0.5 ? PALETTE.vine.leaf : PALETTE.vine.leafHi,
+        size: 2,
+        life: 1.5,
+        maxLife: 1.5,
+        phase: Math.random() * 6
+      });
+    }
+
+    function spawnWaterDroplet(x, y, vy = 10) {
+      state.particles.push({
+        kind: 'drop',
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 10,
+        vy,
+        gravity: 120,
+        color: '#7cd4ff',
+        size: 1,
+        life: 0.9,
+        maxLife: 0.9
+      });
+    }
+
+    let toastTimeout = null;
+    function showToast(icon, text) {
+      const toast = document.getElementById('discoveryToast');
+      document.getElementById('toastIcon').textContent = icon;
+      document.getElementById('toastText').textContent = text;
+      toast.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2800);
+    }
+
+    function unlockDiscovery(id) {
+      if (state.discoveries.has(id)) return;
+      state.discoveries.add(id);
+      document.getElementById('discoveryCount').textContent = state.discoveries.size;
+      const meta = DISCOVERY_ITEMS.find((item) => item.id === id);
+      if (meta) {
+        showToast(meta.icon, `Khám phá mới: ${meta.title}`);
+      }
+      renderGuideModal();
+    }
+
+    function renderGuideModal() {
+      const container = document.getElementById('guideList');
+      container.innerHTML = '';
+      for (const item of DISCOVERY_ITEMS) {
+        const unlocked = state.discoveries.has(item.id);
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-2xl border flex items-start gap-3 transition-colors ${
+          unlocked
+            ? 'bg-[#f6bd20]/15 border-[#f6bd20]/55 text-[#fff6dc]'
+            : 'bg-[#26110a]/55 border-white/10 text-[#d8bfa0]'
+        }`;
+        card.innerHTML = `
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center text-xl shrink-0 ${
+            unlocked ? 'bg-[#f6bd20]/25' : 'bg-white/5 grayscale opacity-75'
+          }">${item.icon}</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-xs sm:text-sm ${unlocked ? 'text-[#ffdf73]' : 'text-[#e8cfb0]'}">${item.title}</span>
+              <span class="text-[11px] font-bold shrink-0 ${unlocked ? 'text-[#9bff8c]' : 'text-[#b09475]'}">${unlocked ? '✓ Đã mở' : '○ Chưa thử'}</span>
+            </div>
+            <p class="text-xs leading-relaxed mt-0.5 opacity-90">${item.desc}</p>
+          </div>
+        `;
+        container.appendChild(card);
+      }
+    }
+
+    function updateSpeechPosition() {
+      const el = document.getElementById('jakeSpeech');
+      const arrowEl = document.getElementById('jakeSpeechArrow');
+      if (el.classList.contains('hidden')) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const j = state.jake;
+      const accessoryLift = j.accessory ? 8 : 2;
+      const cx = ((j.x + j.w / 2 + j.stretchX * 0.5) / state.vWidth) * rect.width;
+      const jakeTopY = ((j.y - accessoryLift + Math.min(0, j.stretchY * 0.5)) / state.vHeight) * rect.height;
+      const jakeBottomY = ((j.y + j.h + 4 + Math.max(0, j.stretchY * 0.5)) / state.vHeight) * rect.height;
+
+      const bubbleW = el.offsetWidth || 240;
+      const bubbleH = el.offsetHeight || 64;
+      const halfW = Math.min(rect.width * 0.44, bubbleW / 2) + 10;
+      const clampedX = Math.max(halfW, Math.min(rect.width - halfW, cx));
+
+      // Place cleanly above Jake by default; flip below Jake only if top space is too short
+      const spaceAbove = jakeTopY - 62;
+      const spaceBelow = (rect.height - 78) - jakeBottomY;
+      const placeBelow = spaceAbove < bubbleH + 14 && spaceBelow > spaceAbove;
+
+      el.style.left = `${rect.left + clampedX}px`;
+      if (placeBelow) {
+        el.style.top = `${rect.top + jakeBottomY + 14}px`;
+        el.style.transform = 'translate(-50%, 0)';
+        if (arrowEl) {
+          arrowEl.className = 'absolute left-1/2 -top-2 -translate-x-1/2 w-3.5 h-3.5 bg-[#fff8e2] border-l-2 border-t-2 border-[#3a1a0d] rotate-45';
+        }
+      } else {
+        el.style.top = `${rect.top + jakeTopY - 14}px`;
+        el.style.transform = 'translate(-50%, -100%)';
+        if (arrowEl) {
+          arrowEl.className = 'absolute left-1/2 -bottom-2 -translate-x-1/2 w-3.5 h-3.5 bg-[#fff8e2] border-r-2 border-b-2 border-[#3a1a0d] rotate-45';
+        }
+      }
+    }
+
+    function showJakeSpeech(category, customText = null, badgeText = null, skipVoice = false) {
+      if (state.chatOpen) return;
+      const list = JAKE_QUOTES[category] || JAKE_QUOTES.tap;
+      const text = customText || list[Math.floor(Math.random() * list.length)];
+      state.lastSpokenText = text;
+      const el = document.getElementById('jakeSpeech');
+      const innerEl = document.getElementById('jakeSpeechInner');
+      const txtEl = document.getElementById('jakeSpeechText');
+      const badgeEl = document.getElementById('jakeStoryBadge');
+      txtEl.textContent = text;
+
+      if (badgeText) {
+        badgeEl.textContent = badgeText;
+        badgeEl.classList.remove('hidden');
+      } else {
+        badgeEl.classList.add('hidden');
+      }
+
+      el.classList.remove('hidden');
+      if (innerEl) {
+        innerEl.classList.remove('speech-pop');
+        void innerEl.offsetWidth;
+        innerEl.classList.add('speech-pop');
+      }
+      state.jake.speechTimer = badgeText ? 5.6 : 4.2;
+
+      if (!skipVoice && state.userInteracted && jakeVoice.enabled && !sound.muted) {
+        jakeVoice.speak(text, state.jake.mood);
+      } else {
+        sound.playJakeVoice(state.jake.mood);
+      }
+      updateSpeechPosition();
+    }
+
+    // Narrate Jake's unfolding radio story live while the user interacts with objects on the wall!
+    function narrateWhilePlaying(contextKey) {
+      if (state.chatOpen) return;
+      if (state.time - state.lastNarrateTime < 2.2) return;
+
+      state.interactionsForStory++;
+      state.lastNarrateTime = state.time;
+
+      if (state.interactionsForStory % 3 === 1 || state.interactionsForStory === 2) {
+        const chapter = LIVE_RADIO_CHAPTERS[state.radioChapter % LIVE_RADIO_CHAPTERS.length];
+        state.radioChapter++;
+        state.jake.mood = chapter.mood;
+        state.jake.moodTimer = 4.6;
+        state.jake.velSquash = 8;
+        showJakeSpeech('tap', chapter.text, chapter.badge);
+        unlockDiscovery('live_radio_story');
+        // Prefetch the upcoming radio chapter in the background for instant playback!
+        const nextChapter = LIVE_RADIO_CHAPTERS[state.radioChapter % LIVE_RADIO_CHAPTERS.length];
+        if (nextChapter) jakeVoice.prefetch(nextChapter.text, nextChapter.mood, false);
+        return;
+      }
+
+      const pool = AMBIENT_REACTIONS[contextKey];
+      if (pool && pool.length > 0 && Math.random() < 0.72) {
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        state.jake.mood = pick.mood;
+        state.jake.moodTimer = 2.6;
+        showJakeSpeech('tap', pick.text);
+      }
+    }
+
+    // Reset AFK countdown whenever the player interacts
+    function resetAfkTimer() {
+      state.afkTimer = 0;
+      state.afkThreshold = 3.0;
+    }
+
+    function getNextAfkQuote(peekOnly = false) {
+      if (!state.afkOrder.length || state.afkCursor >= state.afkOrder.length) {
+        state.afkOrder = JAKE_AFK_QUOTES.map((_, idx) => idx);
+        for (let i = state.afkOrder.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = state.afkOrder[i];
+          state.afkOrder[i] = state.afkOrder[j];
+          state.afkOrder[j] = tmp;
+        }
+        state.afkCursor = 0;
+      }
+      const quote = JAKE_AFK_QUOTES[state.afkOrder[state.afkCursor]];
+      if (!peekOnly) state.afkCursor++;
+      return quote;
+    }
+
+    // Called automatically after ~3s of inactivity to invite the player back
+    function triggerAfkPrompt() {
+      const item = getNextAfkQuote(false);
+      if (!item) return;
+
+      const j = state.jake;
+      j.mood = item.mood || 'smug';
+      j.moodTimer = 3.8;
+      j.velSquash = 10;
+      j.snoutWiggle = 0.65;
+      if (item.mood === 'love') {
+        j.blush = 0.9;
+        spawnHeart(j.x + j.w / 2, j.y - 3);
+      }
+
+      showJakeSpeech('tap', item.text, '👋 Ê Bạn Ơi!');
+      state.afkTimer = 0;
+      // Slightly gentler interval for subsequent nudges if player stays AFK, resets to 3s on any interaction
+      state.afkThreshold = 5.0;
+
+      // Prefetch the upcoming AFK line so the next nudge speaks with minimal delay
+      const upcoming = getNextAfkQuote(true);
+      if (upcoming) jakeVoice.prefetch(upcoming.text, upcoming.mood, false);
+    }
+
+    // Story Chat Drawer Controls
+    function openChatDrawer(storyId = state.activeStoryId) {
+      state.chatOpen = true;
+      state.activeStoryId = storyId;
+      document.getElementById('jakeSpeech').classList.add('hidden');
+      document.getElementById('chatDrawer').classList.remove('hidden');
+      renderStoryNode(storyId, 'start');
+      unlockDiscovery('jake_story');
+    }
+
+    function closeChatDrawer() {
+      state.chatOpen = false;
+      document.getElementById('chatDrawer').classList.add('hidden');
+    }
+
+    function runStoryAction(action) {
+      const cx = state.jake.x + state.jake.w / 2;
+      const cy = state.jake.y + state.jake.h / 2;
+      if (action === 'rain') {
+        setEnv('rain', true);
+      } else if (action === 'sun') {
+        setEnv('sun', true);
+      } else if (action === 'night') {
+        setEnv('night', true);
+      } else if (action === 'viola') {
+        closeChatDrawer();
+        startViolaConcert();
+      } else if (action === 'hearts') {
+        state.jake.blush = 1.0;
+        state.jake.velSquash = 10;
+        for (let i = 0; i < 4; i++) {
+          spawnHeart(cx + (Math.random() - 0.5) * 34, state.jake.y - 3 - Math.random() * 6);
+        }
+        sound.playJake('tickle');
+      } else if (action === 'spawn_butterfly') {
+        spawnBug('butterfly', cx + (Math.random() - 0.5) * 40, Math.max(18, state.jake.y - 16));
+        spawnParticles(cx, state.jake.y - 8, '#ffe680', 10, 28, 10, 1.3);
+        sound.playFlutter();
+        unlockDiscovery('caterpillar_morph');
+      } else if (action === 'drop_pancakes') {
+        for (let i = 0; i < 4; i++) {
+          const px = Math.max(16, Math.min(state.vWidth - 16, cx + (Math.random() - 0.5) * 90));
+          const py = Math.max(20, Math.min(state.vHeight - 20, cy + (Math.random() - 0.5) * 70));
+          state.crumbs.push({ x: px, y: py, bites: 4, color: '#f5cb78' });
+        }
+        sound.playSparkle();
+      } else if (action === 'select_crumb') {
+        setTool('crumb');
+        closeChatDrawer();
+      }
+    }
+
+    function renderStoryNode(storyId, nodeKey) {
+      state.activeStoryId = storyId;
+      const tree = STORY_TREES[storyId] || STORY_TREES.brick_episode;
+      const node = tree[nodeKey] || tree.start;
+
+      state.jake.mood = node.mood || 'happy';
+      state.jake.moodTimer = 4.0;
+      state.jake.velSquash = 8;
+      state.lastSpokenText = node.text;
+      if (state.userInteracted && jakeVoice.enabled && !sound.muted) {
+        jakeVoice.speak(node.text, state.jake.mood);
+      } else {
+        sound.playJakeVoice(state.jake.mood);
+      }
+
+      document.getElementById('chatStoryLine').textContent = node.text;
+      const choicesEl = document.getElementById('chatChoices');
+      choicesEl.innerHTML = '';
+
+      for (const ch of node.choices) {
+        const btn = document.createElement('button');
+        btn.className = 'cozy-btn w-full text-left px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#f6bd20]/15 hover:bg-[#f6bd20]/30 border border-[#f6bd20]/40 text-[#fff3cf]';
+        btn.textContent = ch.label;
+        btn.addEventListener('click', () => {
+          if (ch.action) runStoryAction(ch.action);
+          if (ch.switchStory) {
+            renderStoryNode(ch.switchStory, 'start');
+          } else if (ch.next && state.chatOpen) {
+            renderStoryNode(storyId, ch.next);
+          }
+        });
+        choicesEl.appendChild(btn);
+      }
+
+      // Highlight active story tab
+      document.querySelectorAll('[data-story]').forEach((tab) => {
+        if (tab.dataset.story === storyId) {
+          tab.classList.add('active-tool');
+        } else {
+          tab.classList.remove('active-tool');
+        }
+      });
+
+      // Prefetch reachable choice replies so clicking a choice responds immediately!
+      for (const ch of node.choices.slice(0, 2)) {
+        if (ch.switchStory && STORY_TREES[ch.switchStory]?.start) {
+          const target = STORY_TREES[ch.switchStory].start;
+          jakeVoice.prefetch(target.text, target.mood || 'happy', false);
+        } else if (ch.next && tree[ch.next]) {
+          const target = tree[ch.next];
+          jakeVoice.prefetch(target.text, target.mood || 'happy', false);
+        }
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 6. INTERACTION HELPERS (VIOLA, POINTER MAPPING, GRAB & DROP, WATER)
+    // --------------------------------------------------------------------------
+    function startViolaConcert() {
+      const pieceIdx = state.jake.violaPieceIdx % VIOLA_PIECES.length;
+      state.jake.activeViolaPiece = pieceIdx;
+      state.jake.violaPieceIdx = (pieceIdx + 1) % VIOLA_PIECES.length;
+      const piece = VIOLA_PIECES[pieceIdx];
+      const totalDuration = piece.notes.reduce((sum, n) => sum + n.dur, 0) + 0.45;
+
+      state.jake.violaTimer = totalDuration;
+      state.jake.violaNoteTimer = 0.08;
+      state.jake.violaStep = 0;
+      state.jake.mood = 'happy';
+      state.jake.moodTimer = totalDuration;
+      state.jake.velSquash = 10;
+
+      const violaBtn = document.getElementById('violaBtn');
+      if (violaBtn) violaBtn.classList.add('active-tool');
+
+      sound.ensureReady();
+      sound.setMusicDucking(true);
+      showJakeSpeech('viola', piece.quote, `🎻 Viola • ${piece.title}`);
+      unlockDiscovery('jake_viola');
+    }
+
+    function clientToVirtual(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
+      return {
+        x: ((clientX - rect.left) / rect.width) * state.vWidth,
+        y: ((clientY - rect.top) / rect.height) * state.vHeight
+      };
+    }
+
+    function isPointInJake(vx, vy) {
+      const j = state.jake;
+      return vx >= j.x - 2 && vx <= j.x + j.w + 2 && vy >= j.y - 2 && vy <= j.y + j.h + 2;
+    }
+
+    function isPointNearJakeForDrop(vx, vy) {
+      const j = state.jake;
+      return vx >= j.x - 12 && vx <= j.x + j.w + 12 && vy >= j.y - 12 && vy <= j.y + j.h + 12;
+    }
+
+    function findGrabbableAt(vx, vy) {
+      // 1. Grab insects (beetle, ladybug, ant, spider, caterpillar, butterfly)
+      for (const b of state.bugs) {
+        if (Math.hypot(vx - b.x, vy - b.y) < 13) {
+          return { kind: 'bug', species: b.species, ref: b, x: b.x, y: b.y };
+        }
+      }
+
+      // 2. Grab dropped pancake crumbs
+      for (let i = state.crumbs.length - 1; i >= 0; i--) {
+        const c = state.crumbs[i];
+        if (Math.hypot(vx - c.x, vy - c.y) < 11) {
+          return { kind: 'crumb', index: i, color: c.color, x: c.x, y: c.y };
+        }
+      }
+
+      // 3. Grab hidden gems or snails peeking from cracked bricks
+      for (const b of state.bricks) {
+        if (b.hasCrack && b.secretTimer > 0 && b.crackPath && (b.secretType === 'gem' || b.secretType === 'snail')) {
+          const mid = b.crackPath[2];
+          const sx = b.x + mid.x;
+          const sy = b.y + mid.y;
+          if (Math.hypot(vx - sx, vy - sy) < 13) {
+            return { kind: b.secretType, ref: b, x: sx, y: sy };
+          }
+        }
+      }
+
+      // 4. Grab floating sparkles / night fireflies
+      for (const s of state.sparkles) {
+        if (Math.hypot(vx - s.x, vy - s.y) < 12) {
+          return { kind: 'sparkle', ref: s, x: s.x, y: s.y };
+        }
+      }
+
+      // 5. Pick a bloomed flower from vines
+      for (const v of state.vines) {
+        const cx = v.x + v.dir * 6;
+        const cy = v.y - 4;
+        if (v.blooms > 0 && Math.hypot(vx - cx, vy - cy) < 15) {
+          return { kind: 'flower', color: v.bloomColor, ref: v, x: vx, y: vy };
+        }
+      }
+
+      // 6. Scoop a piece of squishy moss
+      for (const m of state.mossPatches) {
+        if (vx >= m.x - 4 && vx <= m.x + m.w + 4 && vy >= m.y - 4 && vy <= m.y + m.dripH + 6) {
+          return { kind: 'moss', color: PALETTE.moss.base, ref: m, x: vx, y: vy };
+        }
+      }
+
+      return null;
+    }
+
+    function getAnticipationMood(item) {
+      if (!item) return null;
+      const key = item.kind === 'bug' ? item.species : item.kind;
+      if (key === 'spider') return 'scared';
+      if (key === 'crumb') return 'hungry';
+      if (key === 'butterfly' || key === 'flower') return 'love';
+      if (key === 'gem' || key === 'sparkle' || key === 'ladybug') return 'starry';
+      if (key === 'moss' || key === 'caterpillar') return 'cool';
+      return 'surprised';
+    }
+
+    function morphCaterpillarToButterfly(b) {
+      b.species = 'butterfly';
+      b.taps = 0;
+      b.colorIdx = Math.floor(Math.random() * PALETTE.butterfly.length);
+      b.vx = (Math.random() - 0.5) * 32;
+      b.vy = -18 - Math.random() * 12;
+      b.perchTimer = 0;
+      spawnParticles(b.x, b.y, PALETTE.butterfly[b.colorIdx].wing, 14, 34, 10, 1.4);
+      sound.playFlutter();
+      state.jake.mood = 'starry';
+      state.jake.moodTimer = 2.8;
+      showJakeSpeech('butterfly');
+      unlockDiscovery('caterpillar_morph');
+    }
+
+    function handleDropOnJake(item) {
+      const j = state.jake;
+      const cx = j.x + j.w / 2;
+      const cy = j.y + j.h / 2;
+      const key = item.kind === 'bug' ? item.species : item.kind;
+      const react = DROP_REACTIONS[key] || { mood: 'happy', text: 'Ồ hay quá bạn ơi! Cảm ơn món quà bất ngờ này nha!' };
+
+      j.mood = react.mood;
+      j.moodTimer = 4.2;
+      j.velSquash = 14;
+
+      if (key === 'spider') {
+        j.tremble = 1.6;
+        if (item.ref) {
+          item.ref.anchorX = Math.max(12, Math.min(state.vWidth - 12, j.x - 16));
+          item.ref.anchorY = Math.max(0, j.y - 54);
+          item.ref.dropLen = 14;
+          item.ref.reelTimer = 1.5;
+        }
+        spawnParticles(cx, cy, '#ffffff', 8, 32, 30, 1.2);
+        sound.playWebPluck();
+      } else if (key === 'crumb') {
+        j.chewTimer = 1.9;
+        j.blush = 0.9;
+        spawnParticles(cx, cy + 4, '#f5d296', 10, 26, 45, 1.3);
+        spawnHeart(cx, j.y - 3);
+        sound.playChomp();
+        unlockDiscovery('jake_feed');
+      } else if (key === 'moss') {
+        j.accessory = 'moss_hat';
+        j.accessoryTimer = 18;
+        spawnParticles(cx, j.y - 2, PALETTE.moss.hi, 10, 24, 30, 1.2);
+        sound.playDropOnJake();
+      } else if (key === 'flower') {
+        j.accessory = 'flower';
+        j.accessoryColor = item.color || '#ff7b9c';
+        j.accessoryTimer = 18;
+        j.blush = 1.0;
+        spawnHeart(cx, j.y - 3);
+        sound.playDropOnJake();
+      } else if (key === 'caterpillar') {
+        j.accessory = 'caterpillar_brow';
+        j.accessoryTimer = 16;
+        if (item.ref) {
+          item.ref.x = Math.max(12, j.x - 24);
+          item.ref.y = Math.min(state.vHeight - 14, j.y + j.h + 18);
+        }
+        spawnParticles(cx, j.y, PALETTE.caterpillar.hi, 8, 22, 25, 1.2);
+        sound.playDropOnJake();
+      } else if (key === 'gem') {
+        j.accessory = 'gem_crown';
+        j.accessoryTimer = 20;
+        if (item.ref) item.ref.secretTimer = 0;
+        spawnParticles(cx, j.y - 4, '#6ceeff', 12, 30, 15, 1.4);
+        sound.playSparkle();
+      } else if (key === 'sparkle') {
+        if (item.ref) {
+          const idx = state.sparkles.indexOf(item.ref);
+          if (idx >= 0) state.sparkles[idx] = createSparkle();
+        }
+        state.sparklesCaught++;
+        document.getElementById('sparkleCount').textContent = state.sparklesCaught;
+        spawnParticles(cx, cy, '#ffe866', 14, 36, 12, 1.5);
+        sound.playSparkle();
+      } else if (key === 'butterfly' || key === 'ladybug' || key === 'beetle' || key === 'ant' || key === 'snail') {
+        j.perchedBug = key;
+        j.perchedTimer = 12;
+        if (key === 'butterfly' && item.ref) {
+          j.perchedColorIdx = item.ref.colorIdx || 0;
+          item.ref.x = Math.min(state.vWidth - 16, j.x + j.w + 22);
+          item.ref.y = Math.max(16, j.y - 22);
+          j.blush = 0.9;
+          spawnHeart(cx, j.y - 3);
+        } else if (item.ref && item.kind === 'bug') {
+          item.ref.x = Math.max(14, j.x - 26);
+          item.ref.y = Math.min(state.vHeight - 14, j.y + j.h + 14);
+        } else if (key === 'snail' && item.ref) {
+          item.ref.secretTimer = 0;
+        }
+        spawnParticles(cx, j.y, '#ffe899', 8, 24, 20, 1.2);
+        sound.playDropOnJake();
+      }
+
+      showJakeSpeech('tap', react.text, '🧲 Tương Tác Trực Tiếp');
+      unlockDiscovery('grab_interact');
+    }
+
+    function handleWaterAction(vx, vy) {
+      sound.playWaterDrop();
+      for (let i = 0; i < 4; i++) {
+        spawnWaterDroplet(vx + (Math.random() - 0.5) * 8, vy + (Math.random() - 0.5) * 4, 14);
+      }
+
+      if (isPointInJake(vx, vy)) {
+        const shouldSpeak = state.jake.mood !== 'surprised' || state.jake.moodTimer < 0.6;
+        state.jake.mood = 'surprised';
+        state.jake.moodTimer = 2.0;
+        state.jake.velSquash = 10;
+        if (shouldSpeak) showJakeSpeech('water');
+        unlockDiscovery('jake_boop');
+        return;
+      }
+
+      for (const m of state.mossPatches) {
+        if (vx >= m.x - 6 && vx <= m.x + m.w + 6 && vy >= m.y - 6 && vy <= m.y + m.dripH + 8) {
+          m.squishVel = 12;
+          if (m.mushrooms < 4) m.mushrooms++;
+          spawnParticles(vx, vy, PALETTE.moss.hi, 6, 20, 25, 1.2);
+          sound.playSquish(true);
+          unlockDiscovery('moss_squish');
+          return;
+        }
+      }
+
+      for (const v of state.vines) {
+        const cx = v.x + v.dir * 6;
+        const cy = v.y - 4;
+        if (Math.hypot(vx - cx, vy - cy) < 18) {
+          v.swayVel += (Math.random() < 0.5 ? 10 : -10);
+          if (v.blooms < 4) v.blooms++;
+          spawnParticles(cx, cy, v.bloomColor, 6, 22, 25, 1.2);
+          sound.playLeafRustle(true);
+          unlockDiscovery('vine_bloom');
+          return;
+        }
+      }
+
+      for (const b of state.bugs) {
+        if (b.species === 'caterpillar' && Math.hypot(vx - b.x, vy - b.y) < 16) {
+          morphCaterpillarToButterfly(b);
+          return;
+        }
+      }
+    }
+
+    function handleCrumbAction(vx, vy) {
+      if (isPointInJake(vx, vy)) {
+        state.jake.chewTimer = 1.8;
+        state.jake.mood = 'happy';
+        state.jake.moodTimer = 2.8;
+        state.jake.blush = 0.9;
+        state.jake.velSquash = 14;
+        spawnParticles(vx, vy, '#f5d296', 10, 26, 45, 1.3);
+        spawnHeart(state.jake.x + state.jake.w / 2, state.jake.y - 3);
+        sound.playChomp();
+        showJakeSpeech('feed');
+        unlockDiscovery('jake_feed');
+        return;
+      }
+
+      const crumbColors = ['#f5cb78', '#e8a85a', '#f7dfa4'];
+      state.crumbs.push({
+        x: vx,
+        y: vy,
+        bites: 4,
+        color: crumbColors[Math.floor(Math.random() * crumbColors.length)]
+      });
+      if (state.crumbs.length > 18) state.crumbs.shift();
+      spawnParticles(vx, vy, '#f5cb78', 5, 16, 40, 1);
+      sound.playBrickKnock(3, 1, true);
+      unlockDiscovery('bug_play');
+    }
+
+    function handlePrimaryTap(vx, vy) {
+      if (state.tool === 'water') {
+        handleWaterAction(vx, vy);
+        return;
+      }
+      if (state.tool === 'crumb') {
+        handleCrumbAction(vx, vy);
+        return;
+      }
+
+      // 1. Check Jake the Brick (Boop nose vs friendly tap)
+      if (isPointInJake(vx, vy)) {
+        const cx = state.jake.x + state.jake.w / 2;
+        const cy = state.jake.y + state.jake.h / 2 + 2;
+        if (Math.hypot(vx - cx, vy - cy) < 12) {
+          state.jake.mood = 'boop';
+          state.jake.moodTimer = 1.8;
+          state.jake.snoutWiggle = 1.0;
+          state.jake.velSquash = 14;
+          spawnParticles(cx, cy, '#ffe375', 8, 28, 35, 1.2);
+          sound.playJake('boop');
+          showJakeSpeech('boop');
+        } else {
+          const funMoods = ['happy', 'smug', 'cool', 'love', 'starry'];
+          state.jake.mood = funMoods[Math.floor(Math.random() * funMoods.length)];
+          state.jake.moodTimer = 2.4;
+          state.jake.velSquash = 10;
+          spawnHeart(vx, vy - 5);
+          sound.playJake('tap');
+          showJakeSpeech('tap');
+        }
+        unlockDiscovery('jake_boop');
+        return;
+      }
+
+      // 2. Check Floating Sparkles / Night Fireflies
+      for (let i = 0; i < state.sparkles.length; i++) {
+        const s = state.sparkles[i];
+        if (Math.hypot(vx - s.x, vy - s.y) < 13) {
+          state.sparklesCaught++;
+          document.getElementById('sparkleCount').textContent = state.sparklesCaught;
+          spawnParticles(s.x, s.y, state.env === 'night' ? '#c8ff75' : '#fff0a6', 10, 34, 10, 1.5);
+          sound.playSparkle();
+          unlockDiscovery('weather_vibe');
+          state.sparkles[i] = createSparkle();
+          narrateWhilePlaying('sparkle');
+          return;
+        }
+      }
+
+      // 3. Check All 6 Insect Species & Spider Silk Threads
+      for (const b of state.bugs) {
+        if (b.species === 'spider') {
+          const nearSpider = Math.hypot(vx - b.x, vy - b.y) < 13;
+          const nearThread = Math.abs(vx - b.anchorX) < 8 && vy >= b.anchorY && vy <= b.y;
+          if (nearSpider || nearThread) {
+            b.reelTimer = 1.3;
+            b.swayVel += (vx < b.x ? 9 : -9);
+            spawnParticles(b.x, b.y, '#ffffff', 5, 20, 20, 1);
+            sound.playWebPluck();
+            unlockDiscovery('spider_web');
+            narrateWhilePlaying('bug');
+            return;
+          }
+        } else if (Math.hypot(vx - b.x, vy - b.y) < 13) {
+          if (b.species === 'ladybug') {
+            b.flyTimer = 1.8;
+            b.vx = (Math.random() - 0.5) * 44;
+            b.vy = -22 - Math.random() * 14;
+            spawnParticles(b.x, b.y, '#ffe46b', 10, 30, 15, 1.2);
+            sound.playSparkle();
+            state.jake.mood = 'starry';
+            state.jake.moodTimer = 2.4;
+            showJakeSpeech('ladybug');
+            unlockDiscovery('bug_play');
+          } else if (b.species === 'caterpillar') {
+            b.taps++;
+            spawnParticles(b.x, b.y, '#a7e05c', 6, 22, 30, 1);
+            sound.playSquish(true);
+            if (b.taps >= 3) {
+              morphCaterpillarToButterfly(b);
+            } else {
+              narrateWhilePlaying('bug');
+            }
+          } else if (b.species === 'butterfly') {
+            b.perchTimer = 0;
+            b.vx = (Math.random() - 0.5) * 42;
+            b.vy = -16 - Math.random() * 14;
+            spawnParticles(b.x, b.y, PALETTE.butterfly[b.colorIdx].wing, 8, 24, 10, 1.2);
+            sound.playFlutter();
+            unlockDiscovery('caterpillar_morph');
+            narrateWhilePlaying('bug');
+          } else {
+            b.curlTimer = b.species === 'beetle' ? 1.1 : 0;
+            b.scurryTimer = 2.0;
+            b.vx = (Math.random() < 0.5 ? -1 : 1) * 32;
+            b.vy = (Math.random() - 0.5) * 18;
+            spawnParticles(b.x, b.y, '#c98855', 5, 22, 45, 1);
+            sound.playBugScurry();
+            unlockDiscovery('bug_play');
+            narrateWhilePlaying('bug');
+          }
+          return;
+        }
+      }
+
+      // 4. Check Squishy Moss Patches
+      for (const m of state.mossPatches) {
+        if (vx >= m.x - 4 && vx <= m.x + m.w + 4 && vy >= m.y - 4 && vy <= m.y + m.dripH + 6) {
+          m.squishVel = 16;
+          spawnParticles(vx, vy, PALETTE.moss.hi, 7, 22, 30, 1.2);
+          spawnWaterDroplet(m.x + m.w / 2, m.y + m.dripH, 16);
+          if (Math.random() < 0.45 && m.mushrooms < 4) m.mushrooms++;
+          sound.playSquish(false);
+          unlockDiscovery('moss_squish');
+          narrateWhilePlaying('moss');
+          return;
+        }
+      }
+
+      // 5. Check Creeping Vines & Weeds
+      for (const v of state.vines) {
+        const centerX = v.x + v.dir * 6;
+        const centerY = v.y - 4;
+        if (Math.hypot(vx - centerX, vy - centerY) < 16) {
+          v.swayVel += (vx < centerX ? 14 : -14);
+          spawnFallingLeaf(centerX, centerY);
+          if (v.blooms < 4) {
+            v.blooms++;
+            spawnParticles(centerX, centerY, v.bloomColor, 6, 24, 30, 1);
+            sound.playLeafRustle(true);
+          } else {
+            sound.playLeafRustle(false);
+          }
+          unlockDiscovery('vine_bloom');
+          narrateWhilePlaying('vine');
+          return;
+        }
+      }
+
+      // 6. Check Wall Bricks (Normal, Ribbed, Loose, and Cracked Secrets!)
+      for (const b of state.bricks) {
+        if (vx >= b.x && vx <= b.x + b.w && vy >= b.y && vy <= b.y + b.h) {
+          b.pressAnim = 1.0;
+          b.shakeTimer = 0.16;
+          spawnParticles(vx, vy, b.isRibbed ? PALETTE.ribbed.hi : PALETTE.bricks[b.toneIdx].hi, 5, 24, 70, 1);
+
+          if (b.hasCrack) {
+            b.crackStage = Math.min(3, b.crackStage + 1);
+            sound.playCrack(b.crackStage - 1);
+            spawnParticles(vx, vy, PALETTE.mortarDeep, 8, 30, 85, 1.5);
+            if (b.crackStage >= 2) {
+              b.secretTimer = 8.0;
+              sound.playSparkle();
+            }
+            unlockDiscovery('brick_crack');
+            narrateWhilePlaying('crack');
+          } else {
+            if (b.isLoose) {
+              b.pushedIn = !b.pushedIn;
+            }
+            sound.playBrickKnock(b.col, b.row, b.isRibbed);
+            unlockDiscovery('brick_music');
+
+            if (state.time - state.lastBrickTapTime < 1.1) {
+              state.brickTapCombo++;
+              if (state.brickTapCombo === 4) {
+                state.brickTapCombo = 0;
+                state.jake.mood = 'cool';
+                state.jake.moodTimer = 2.4;
+                state.jake.velSquash = 12;
+                spawnMusicNote(state.jake.x + state.jake.w / 2, state.jake.y - 3);
+                showJakeSpeech('rhythm');
+              }
+            } else {
+              state.brickTapCombo = 1;
+              narrateWhilePlaying('brick');
+            }
+            state.lastBrickTapTime = state.time;
+          }
+          return;
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      state.userInteracted = true;
+      resetAfkTimer();
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      const pt = clientToVirtual(e.clientX, e.clientY);
+      state.pointer.down = true;
+      state.pointer.active = true;
+      state.pointer.x = pt.x;
+      state.pointer.y = pt.y;
+      state.pointer.startX = pt.x;
+      state.pointer.startY = pt.y;
+      state.pointer.lastX = pt.x;
+      state.pointer.lastY = pt.y;
+      state.pointer.tickleDist = 0;
+      state.pointer.draggingJake = state.tool === 'hand' && isPointInJake(pt.x, pt.y);
+      state.heldItem = null;
+      state.pendingGrab = (state.tool === 'hand' && !state.pointer.draggingJake)
+        ? findGrabbableAt(pt.x, pt.y)
+        : null;
+
+      sound.ensureReady();
+
+      // Trigger Water & Pancake Crumb immediately on press for snappy touch/mouse feedback
+      if (state.tool === 'water') {
+        handleWaterAction(pt.x, pt.y);
+      } else if (state.tool === 'crumb') {
+        handleCrumbAction(pt.x, pt.y);
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const pt = clientToVirtual(e.clientX, e.clientY);
+      const dx = pt.x - state.pointer.lastX;
+      const dy = pt.y - state.pointer.lastY;
+      const moveDist = Math.hypot(dx, dy);
+      if (moveDist > 1.5) resetAfkTimer();
+
+      state.pointer.x = pt.x;
+      state.pointer.y = pt.y;
+      state.pointer.active = true;
+
+      if (state.pointer.down) {
+        if (!state.heldItem && state.pendingGrab) {
+          const dragDist = Math.hypot(pt.x - state.pointer.startX, pt.y - state.pointer.startY);
+          if (dragDist >= 6) {
+            state.heldItem = state.pendingGrab;
+            state.pendingGrab = null;
+            if (state.heldItem.kind === 'crumb') {
+              state.crumbs.splice(state.heldItem.index, 1);
+            } else if (state.heldItem.kind === 'bug' && state.heldItem.ref) {
+              state.heldItem.ref.held = true;
+            }
+            // Start prefetching Jake's drop reaction the instant the user picks up an object!
+            const grabKey = state.heldItem.kind === 'bug' ? state.heldItem.species : state.heldItem.kind;
+            const dropReact = DROP_REACTIONS[grabKey];
+            if (dropReact) jakeVoice.prefetch(dropReact.text, dropReact.mood, true);
+            sound.playPickup();
+            spawnParticles(pt.x, pt.y, '#fff0b8', 5, 18, 15, 1);
+          }
+        }
+
+        if (state.heldItem) {
+          state.heldItem.x = pt.x;
+          state.heldItem.y = pt.y;
+          if (state.heldItem.kind === 'bug' && state.heldItem.ref) {
+            state.heldItem.ref.x = pt.x;
+            state.heldItem.ref.y = pt.y;
+          }
+          if (isPointNearJakeForDrop(pt.x, pt.y)) {
+            state.jake.hoverMood = getAnticipationMood(state.heldItem);
+          } else {
+            state.jake.hoverMood = null;
+          }
+        } else if (state.pointer.draggingJake) {
+          const pullX = pt.x - state.pointer.startX;
+          const pullY = pt.y - state.pointer.startY;
+          const pullMag = Math.hypot(pullX, pullY);
+
+          if (isPointInJake(pt.x, pt.y) && pullMag < 18) {
+            state.pointer.tickleDist += moveDist;
+            if (state.pointer.tickleDist > 26) {
+              state.pointer.tickleDist = 0;
+              state.jake.mood = Math.random() < 0.55 ? 'cry_laugh' : 'happy';
+              state.jake.moodTimer = 1.8;
+              state.jake.blush = 1.0;
+              state.jake.velSquash = 10;
+              spawnHeart(pt.x, pt.y - 4);
+              sound.playJake('tickle');
+              showJakeSpeech('tickle');
+              unlockDiscovery('jake_boop');
+            }
+          } else {
+            state.jake.stretchX = Math.max(-24, Math.min(24, pullX * 0.55));
+            state.jake.stretchY = Math.max(-16, Math.min(16, pullY * 0.55));
+            state.jake.mood = pullMag > 36 ? 'dizzy' : 'surprised';
+            state.jake.moodTimer = 0.8;
+          }
+        } else if (state.tool === 'hand' && moveDist > 2) {
+          // Swiping across vines, spider silk, or sparkles
+          for (const v of state.vines) {
+            const cx = v.x + v.dir * 6;
+            const cy = v.y - 4;
+            if (Math.hypot(pt.x - cx, pt.y - cy) < 14) {
+              v.swayVel += dx * 1.4;
+              if (Math.random() < 0.14) {
+                spawnFallingLeaf(cx, cy);
+                sound.playLeafRustle(false);
+                unlockDiscovery('vine_bloom');
+              }
+            }
+          }
+          for (const b of state.bugs) {
+            if (b.species === 'spider' && Math.abs(pt.x - b.anchorX) < 8 && pt.y >= b.anchorY && pt.y <= b.y) {
+              b.swayVel += dx * 0.9;
+              if (Math.abs(dx) > 3 && b.reelTimer <= 0) {
+                b.reelTimer = 1.0;
+                sound.playWebPluck();
+                unlockDiscovery('spider_web');
+              }
+            }
+          }
+          for (let i = 0; i < state.sparkles.length; i++) {
+            const s = state.sparkles[i];
+            if (Math.hypot(pt.x - s.x, pt.y - s.y) < 11) {
+              state.sparklesCaught++;
+              document.getElementById('sparkleCount').textContent = state.sparklesCaught;
+              spawnParticles(s.x, s.y, '#fff0a6', 8, 28, 10, 1.3);
+              sound.playSparkle();
+              state.sparkles[i] = createSparkle();
+              unlockDiscovery('weather_vibe');
+            }
+          }
+        } else if (state.tool === 'water' && moveDist > 8) {
+          handleWaterAction(pt.x, pt.y);
+        }
+      }
+
+      state.pointer.lastX = pt.x;
+      state.pointer.lastY = pt.y;
+    });
+
+    function finishPointer(e) {
+      if (!state.pointer.down) return;
+      const pt = clientToVirtual(e.clientX, e.clientY);
+      const totalDrag = Math.hypot(pt.x - state.pointer.startX, pt.y - state.pointer.startY);
+
+      if (state.heldItem) {
+        const item = state.heldItem;
+        if (item.kind === 'bug' && item.ref) {
+          item.ref.held = false;
+        }
+        state.heldItem = null;
+        state.pendingGrab = null;
+        state.jake.hoverMood = null;
+
+        if (isPointNearJakeForDrop(pt.x, pt.y)) {
+          handleDropOnJake(item);
+        } else {
+          if (item.kind === 'crumb') {
+            state.crumbs.push({ x: pt.x, y: pt.y, bites: 4, color: item.color || '#f2c179' });
+            sound.playBrickKnock(2, 2, true);
+          } else if (item.kind === 'bug' && item.ref) {
+            item.ref.x = pt.x;
+            item.ref.y = pt.y;
+            if (item.ref.species === 'spider') {
+              item.ref.anchorX = Math.max(8, Math.min(state.vWidth - 8, pt.x));
+              item.ref.anchorY = Math.max(0, pt.y - 24);
+              item.ref.dropLen = Math.min(24, pt.y);
+              item.ref.targetDropLen = 24;
+            }
+            spawnParticles(pt.x, pt.y, '#ffe4a8', 4, 16, 20, 1);
+            sound.playBugScurry();
+          } else if (item.kind === 'sparkle' && item.ref) {
+            item.ref.x = pt.x;
+            item.ref.y = pt.y;
+            sound.playSparkle();
+          } else {
+            spawnParticles(pt.x, pt.y, item.color || '#b5a650', 6, 20, 40, 1.1);
+            sound.playSquish(false);
+          }
+        }
+      } else if (state.pointer.draggingJake && totalDrag >= 14) {
+        if (totalDrag >= 36) {
+          state.jake.mood = 'dizzy';
+          state.jake.moodTimer = 2.0;
+        }
+        sound.playJake('stretch');
+        showJakeSpeech('stretch');
+        unlockDiscovery('jake_boop');
+      } else if (totalDrag < 10 && state.tool === 'hand') {
+        handlePrimaryTap(pt.x, pt.y);
+      }
+
+      state.pendingGrab = null;
+      state.jake.hoverMood = null;
+      state.pointer.down = false;
+      state.pointer.draggingJake = false;
+    }
+
+    canvas.addEventListener('pointerup', finishPointer);
+    canvas.addEventListener('pointercancel', finishPointer);
+    canvas.addEventListener('pointerleave', () => {
+      if (!state.pointer.down) state.pointer.active = false;
+    });
+
+    // --------------------------------------------------------------------------
+    // 7. UPDATE & PHYSICS SIMULATION LOOP
+    // --------------------------------------------------------------------------
+    function update(dt) {
+      state.time += dt;
+      const j = state.jake;
+      const jCenterX = j.x + j.w / 2;
+      const jCenterY = j.y + j.h / 2;
+
+      // Jake elastic spring return
+      if (!state.pointer.draggingJake) {
+        const k = 150;
+        const damp = 11;
+        j.velStretchX += (-k * j.stretchX - damp * j.velStretchX) * dt;
+        j.velStretchY += (-k * j.stretchY - damp * j.velStretchY) * dt;
+        j.stretchX += j.velStretchX * dt;
+        j.stretchY += j.velStretchY * dt;
+      }
+
+      // Squash & bounce spring
+      j.velSquash += (-180 * j.squash - 12 * j.velSquash) * dt;
+      j.squash += j.velSquash * dt;
+
+      if (j.moodTimer > 0) {
+        j.moodTimer -= dt;
+        if (j.moodTimer <= 0) {
+          j.mood = state.env === 'night' ? 'sleepy' : 'chill';
+        }
+      }
+
+      if (j.blush > 0) j.blush = Math.max(0, j.blush - dt * 0.7);
+      if (j.snoutWiggle > 0) j.snoutWiggle = Math.max(0, j.snoutWiggle - dt * 2.5);
+      if (j.chewTimer > 0) j.chewTimer = Math.max(0, j.chewTimer - dt);
+      if (j.tremble > 0) j.tremble = Math.max(0, j.tremble - dt);
+      if (j.accessoryTimer > 0) {
+        j.accessoryTimer -= dt;
+        if (j.accessoryTimer <= 0) j.accessory = null;
+      }
+      if (j.perchedTimer > 0) {
+        j.perchedTimer -= dt;
+        if (j.perchedTimer <= 0) j.perchedBug = null;
+      }
+      // Update Background Music sequencer & auto-duck smoothly when Jake speaks or plays Viola
+      sound.updateBgm(dt, state.env);
+      sound.setMusicDucking(j.isSpeaking || j.violaTimer > 0);
+
+      // Jake Viola concert playback (phrased notes + vibrato + accompaniment)
+      if (j.violaTimer > 0) {
+        j.violaTimer -= dt;
+        j.violaNoteTimer -= dt;
+        const piece = VIOLA_PIECES[j.activeViolaPiece % VIOLA_PIECES.length];
+        if (j.violaNoteTimer <= 0 && piece && j.violaStep < piece.notes.length) {
+          const stepObj = piece.notes[j.violaStep];
+          sound.playViolaStep(stepObj);
+          j.violaStep++;
+          j.violaNoteTimer = stepObj.dur;
+          j.velSquash = stepObj.harm ? 8 : 5;
+          spawnMusicNote(j.x + j.w - 6, j.y - 2);
+          for (const v of state.vines) {
+            v.swayVel += (j.violaStep % 2 === 0 ? 5.5 : -5.5);
+          }
+        }
+        if (j.violaTimer <= 0) {
+          j.violaTimer = 0;
+          const violaBtn = document.getElementById('violaBtn');
+          if (violaBtn) violaBtn.classList.remove('active-tool');
+        }
+      }
+
+      // Natural blinking
+      if (j.blinkDuration > 0) {
+        j.blinkDuration -= dt;
+      } else {
+        j.blinkTimer -= dt;
+        if (j.blinkTimer <= 0) {
+          j.blinkDuration = 0.14;
+          j.blinkTimer = 2.4 + Math.random() * 3.2;
+        }
+      }
+
+      // Sleepy Zzz at night
+      if (j.mood === 'sleepy' && !j.hoverMood) {
+        j.zzzTimer -= dt;
+        if (j.zzzTimer <= 0) {
+          j.zzzTimer = 1.6;
+          spawnZzz(j.x + j.w - 8, j.y - 2);
+        }
+      }
+
+      // Speech bubble timer (stays visible until Jake finishes speaking!)
+      if (j.speechTimer > 0) {
+        if (j.isSpeaking) {
+          j.speechTimer = Math.max(j.speechTimer, 1.0);
+        } else {
+          j.speechTimer -= dt;
+        }
+        updateSpeechPosition();
+        if (j.speechTimer <= 0 && !j.isSpeaking) {
+          document.getElementById('jakeSpeech').classList.add('hidden');
+        }
+      }
+
+      // AFK detection: if player is idle for ~3s while Jake is free, nudge them to keep playing
+      const guideEl = document.getElementById('guideModal');
+      const guideOpen = guideEl && !guideEl.classList.contains('hidden');
+      const jakeBusy = j.isSpeaking || j.speechTimer > 0 || j.violaTimer > 0 || state.chatOpen || guideOpen || state.pointer.down || !!state.heldItem;
+      if (jakeBusy) {
+        state.afkTimer = 0;
+      } else {
+        state.afkTimer += dt;
+        if (state.afkTimer >= state.afkThreshold) {
+          triggerAfkPrompt();
+        }
+      }
+
+      // Update Bricks
+      for (const b of state.bricks) {
+        if (b.pressAnim > 0) b.pressAnim = Math.max(0, b.pressAnim - dt * 5);
+        if (b.shakeTimer > 0) b.shakeTimer = Math.max(0, b.shakeTimer - dt);
+        if (b.secretTimer > 0) b.secretTimer = Math.max(0, b.secretTimer - dt);
+      }
+
+      // Update Moss
+      for (const m of state.mossPatches) {
+        m.squishVel += (-140 * m.squish - 9 * m.squishVel) * dt;
+        m.squish += m.squishVel * dt;
+        m.dripTimer -= dt;
+        if (m.dripTimer <= 0) {
+          m.dripTimer = (state.env === 'rain' ? 1.5 : 4.2) + Math.random() * 4;
+          spawnWaterDroplet(m.x + m.w * 0.45, m.y + m.dripH, 10);
+        }
+      }
+
+      // Update Vines
+      const breeze = state.env === 'rain' ? Math.sin(state.time * 3.5) * 6 : Math.sin(state.time * 1.4) * 1.6;
+      for (const v of state.vines) {
+        v.swayVel += (-42 * v.sway - 4.5 * v.swayVel + breeze) * dt;
+        v.sway += v.swayVel * dt;
+      }
+
+      // Update 6 Insect Species AI
+      let closestBug = null;
+      let closestBugDist = Infinity;
+
+      for (const b of state.bugs) {
+        b.wingPhase += dt * (b.flyTimer > 0 || b.species === 'butterfly' ? 24 : 8);
+
+        if (b.held) {
+          b.legPhase += dt * 20;
+          continue;
+        }
+
+        if (b.curlTimer > 0) {
+          b.curlTimer -= dt;
+          continue;
+        }
+
+        // Pause gently to listen when Jake plays Viola!
+        if (j.violaTimer > 0 && b.species !== 'butterfly' && b.species !== 'spider') {
+          b.legPhase += dt * 3;
+          continue;
+        }
+
+        if (b.species === 'spider') {
+          if (b.reelTimer > 0) {
+            b.reelTimer -= dt;
+            b.dropLen += (8 - b.dropLen) * dt * 6;
+          } else {
+            const desired = b.targetDropLen + Math.sin(state.time * 1.6 + b.anchorX) * 6;
+            b.dropLen += (desired - b.dropLen) * dt * 2;
+          }
+          b.swayVel += (-24 * b.swayAngle - 3.5 * b.swayVel) * dt;
+          b.swayAngle += b.swayVel * dt;
+          b.x = b.anchorX + Math.sin(b.swayAngle) * b.dropLen;
+          b.y = b.anchorY + Math.cos(b.swayAngle) * b.dropLen;
+          b.legPhase += dt * 8;
+        } else if (b.species === 'butterfly') {
+          if (b.perchTimer > 0) {
+            b.perchTimer -= dt;
+            b.x = jCenterX;
+            b.y = jCenterY - 1;
+          } else {
+            b.turnTimer -= dt;
+            if (b.turnTimer <= 0) {
+              b.turnTimer = 1.0 + Math.random() * 1.8;
+              b.vx = (Math.random() - 0.5) * 34;
+              b.vy = (Math.random() - 0.5) * 26;
+            }
+            b.x += b.vx * dt;
+            b.y += (b.vy + Math.sin(state.time * 6 + b.wingPhase * 0.2) * 8) * dt;
+
+            // Occasionally perch on Jake's nose!
+            if (Math.hypot(b.x - jCenterX, b.y - jCenterY) < 9 && Math.random() < 0.025) {
+              b.perchTimer = 3.2;
+              j.mood = 'crosseyed';
+              j.moodTimer = 3.2;
+            }
+          }
+        } else {
+          // Ground crawling insects: beetle, ladybug, ant, caterpillar
+          let targetCrumbIdx = -1;
+          if (state.crumbs.length > 0 && b.scurryTimer <= 0) {
+            let minD = 90;
+            for (let ci = 0; ci < state.crumbs.length; ci++) {
+              const d = Math.hypot(state.crumbs[ci].x - b.x, state.crumbs[ci].y - b.y);
+              if (d < minD) {
+                minD = d;
+                targetCrumbIdx = ci;
+              }
+            }
+          }
+
+          if (b.flyTimer > 0) {
+            b.flyTimer -= dt;
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            b.vy += 12 * dt;
+          } else if (targetCrumbIdx >= 0) {
+            const c = state.crumbs[targetCrumbIdx];
+            const dx = c.x - b.x;
+            const dy = c.y - b.y;
+            const dist = Math.hypot(dx, dy);
+            const spd = b.species === 'ant' ? 24 : b.species === 'caterpillar' ? 10 : 16;
+            if (dist > 3) {
+              b.vx = (dx / dist) * spd;
+              b.vy = (dy / dist) * spd;
+              b.x += b.vx * dt;
+              b.y += b.vy * dt;
+            } else {
+              c.bites--;
+              spawnParticles(c.x, c.y, c.color, 3, 14, 30, 1);
+              if (b.species === 'ant') b.carryingCrumb = true;
+              if (b.species === 'caterpillar') {
+                b.taps++;
+                if (b.taps >= 2) morphCaterpillarToButterfly(b);
+              }
+              if (c.bites <= 0) state.crumbs.splice(targetCrumbIdx, 1);
+            }
+          } else {
+            if (b.scurryTimer > 0) b.scurryTimer -= dt;
+            b.turnTimer -= dt;
+            if (b.turnTimer <= 0) {
+              b.turnTimer = 1.4 + Math.random() * 2.4;
+              const spd = b.species === 'ant' ? 18 : b.species === 'caterpillar' ? 6 : 11;
+              if (Math.random() < 0.7) {
+                b.vx = (Math.random() < 0.5 ? -1 : 1) * spd;
+                b.vy = (Math.random() - 0.5) * 4;
+              } else {
+                b.vx = (Math.random() - 0.5) * 5;
+                b.vy = (Math.random() < 0.5 ? -1 : 1) * spd;
+              }
+            }
+            const boost = b.scurryTimer > 0 ? 1.8 : 1.0;
+            b.x += b.vx * boost * dt;
+            b.y += b.vy * boost * dt;
+          }
+          b.legPhase += dt * (b.scurryTimer > 0 ? 22 : 12);
+        }
+
+        // Keep insects inside the visible wall
+        if (b.x < 6) { b.x = 6; b.vx = Math.abs(b.vx); }
+        if (b.x > state.vWidth - 6) { b.x = state.vWidth - 6; b.vx = -Math.abs(b.vx); }
+        if (b.y < 8) { b.y = 8; b.vy = Math.abs(b.vy); }
+        if (b.y > state.vHeight - 8) { b.y = state.vHeight - 8; b.vy = -Math.abs(b.vy); }
+
+        const dJake = Math.hypot(b.x - jCenterX, b.y - jCenterY);
+        if (dJake < closestBugDist) {
+          closestBugDist = dJake;
+          closestBug = b;
+        }
+      }
+
+      // Compute Jake's eye look direction (follows held item, pointer, or nearby bug)
+      let lookTargetX = jCenterX;
+      let lookTargetY = jCenterY;
+      if (state.heldItem) {
+        lookTargetX = state.heldItem.x;
+        lookTargetY = state.heldItem.y;
+      } else if (state.pointer.active) {
+        lookTargetX = state.pointer.x;
+        lookTargetY = state.pointer.y;
+      } else if (closestBug && closestBugDist < 75) {
+        lookTargetX = closestBug.x;
+        lookTargetY = closestBug.y;
+      }
+
+      const ldx = lookTargetX - jCenterX;
+      const ldy = lookTargetY - jCenterY;
+      const ldist = Math.hypot(ldx, ldy) || 1;
+      const maxShift = 2.0;
+      const targetOX = ldist > 6 ? (ldx / ldist) * Math.min(maxShift, ldist * 0.04) : 0;
+      const targetOY = ldist > 6 ? (ldy / ldist) * Math.min(maxShift, ldist * 0.04) : 0;
+      j.eyeOffsetX += (targetOX - j.eyeOffsetX) * Math.min(1, dt * 10);
+      j.eyeOffsetY += (targetOY - j.eyeOffsetY) * Math.min(1, dt * 10);
+
+      // Update Sparkles / Night Fireflies
+      for (const s of state.sparkles) {
+        s.phase += dt * 3.2;
+        s.x += (s.vx + Math.sin(s.phase) * 3) * dt;
+        s.y += s.vy * dt;
+        if (s.y < -4) {
+          s.y = state.vHeight + 4;
+          s.x = Math.random() * state.vWidth;
+        }
+        if (s.x < -4) s.x = state.vWidth + 4;
+        if (s.x > state.vWidth + 4) s.x = -4;
+      }
+
+      // Update Raindrops
+      if (state.env === 'rain') {
+        for (const r of state.rainDrops) {
+          r.x -= r.speed * 0.22 * dt;
+          r.y += r.speed * dt;
+          if (r.y > state.vHeight + 8) {
+            r.y = -8;
+            r.x = Math.random() * (state.vWidth + 40);
+          }
+        }
+      }
+
+      // Update Particles
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          state.particles.splice(i, 1);
+          continue;
+        }
+        p.vy += p.gravity * dt;
+        if (p.kind === 'leaf') {
+          p.phase += dt * 5;
+          p.x += (p.vx + Math.sin(p.phase) * 14) * dt;
+        } else {
+          p.x += p.vx * dt;
+        }
+        p.y += p.vy * dt;
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 8. CRISP PIXEL-ART RENDERER
+    // --------------------------------------------------------------------------
+    function drawPixelRect(x, y, w, h, color) {
+      pCtx.fillStyle = color;
+      pCtx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    }
+
+    function drawPixelLine(x0, y0, x1, y1, color) {
+      x0 = Math.round(x0);
+      y0 = Math.round(y0);
+      x1 = Math.round(x1);
+      y1 = Math.round(y1);
+      const dx = Math.abs(x1 - x0);
+      const dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1;
+      const sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      pCtx.fillStyle = color;
+      while (true) {
+        pCtx.fillRect(x0, y0, 1, 1);
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+      }
+    }
+
+    function drawBrick(b) {
+      const shakeX = b.shakeTimer > 0 ? Math.round(Math.sin(state.time * 90) * 1) : 0;
+      const pressShift = (b.pressAnim > 0 ? 1 : 0) + (b.pushedIn ? 1 : 0);
+      const x = Math.round(b.x + shakeX);
+      const y = Math.round(b.y + pressShift);
+      const w = b.w;
+      const h = b.h;
+
+      // Subtle deep mortar bevel shadow
+      drawPixelRect(x, y + h, w, 1, PALETTE.mortarDeep);
+
+      if (b.isRibbed) {
+        const pal = PALETTE.ribbed;
+        drawPixelRect(x + 1, y, w - 2, h, pal.base);
+        drawPixelRect(x, y + 1, w, h - 2, pal.base);
+        for (let sx = 4; sx < w - 3; sx += 3) {
+          drawPixelRect(x + sx, y + 2, 1, h - 4, pal.stripe);
+        }
+        drawPixelRect(x + 2, y + 1, w - 4, 2, pal.hi);
+        drawPixelRect(x + 2, y + h - 2, w - 4, 2, pal.lo);
+      } else {
+        const pal = PALETTE.bricks[b.toneIdx];
+        drawPixelRect(x + 1, y, w - 2, h, pal.base);
+        drawPixelRect(x, y + 1, w, h - 2, pal.base);
+        drawPixelRect(x + 2, y + 1, w - 4, 2, pal.hi);
+        drawPixelRect(x + 1, y + 2, 2, h - 5, pal.hi);
+        drawPixelRect(x + 2, y + h - 2, w - 4, 2, pal.lo);
+        drawPixelRect(x + w - 2, y + 2, 2, h - 4, pal.lo);
+
+        for (const sp of b.speckles) {
+          drawPixelRect(x + sp.x, y + sp.y, 1, 1, sp.hi ? pal.hi : pal.tex);
+        }
+      }
+
+      if (b.pushedIn) {
+        pCtx.fillStyle = 'rgba(30, 10, 4, 0.22)';
+        pCtx.fillRect(x, y, w, h);
+      }
+
+      // Draw pixel cracks & hidden crack secrets!
+      if (b.hasCrack && b.crackPath) {
+        for (let i = 0; i < b.crackPath.length - 1; i++) {
+          const p0 = b.crackPath[i];
+          const p1 = b.crackPath[i + 1];
+          drawPixelLine(x + p0.x, y + p0.y, x + p1.x, y + p1.y, PALETTE.mortarDeep);
+          if (b.crackStage >= 1) {
+            drawPixelLine(x + p0.x + 1, y + p0.y, x + p1.x + 1, y + p1.y, PALETTE.mortar);
+          }
+        }
+        if (b.crackStage >= 2) {
+          const mid = b.crackPath[2];
+          drawPixelRect(x + mid.x - 2, y + mid.y - 2, 5, 5, '#261009');
+        }
+        if (b.secretTimer > 0) {
+          const mid = b.crackPath[2];
+          const sx = x + mid.x;
+          const sy = y + mid.y;
+          if (b.secretType === 'eyes') {
+            drawPixelRect(sx - 2, sy - 1, 2, 2, '#fff59d');
+            drawPixelRect(sx + 1, sy - 1, 2, 2, '#fff59d');
+          } else if (b.secretType === 'gem') {
+            drawPixelRect(sx - 1, sy - 2, 3, 4, '#5ce6ff');
+            drawPixelRect(sx, sy - 1, 1, 2, '#ffffff');
+          } else if (b.secretType === 'snail') {
+            drawPixelRect(sx - 2, sy, 5, 2, '#e3d0a8');
+            drawPixelRect(sx - 2, sy - 2, 3, 3, '#c77a40');
+          } else {
+            const wig = Math.round(Math.sin(state.time * 10) * 1);
+            drawPixelRect(sx - 1, sy - 2 + wig, 2, 4, '#ff8aa8');
+          }
+        }
+      }
+    }
+
+    function drawMoss(m) {
+      const sq = Math.round(m.squish * 0.35);
+      const x = Math.round(m.x - sq * 0.5);
+      const y = Math.round(m.y + sq * 0.25);
+      const w = Math.max(8, Math.round(m.w + sq));
+      const h = Math.max(4, Math.round(m.h - sq * 0.3));
+      const drip = Math.max(4, Math.round(m.dripH - sq * 0.4));
+
+      drawPixelRect(x - 1, y, w + 2, h + 1, PALETTE.moss.outline);
+      drawPixelRect(x, y - 1, w, h + 2, PALETTE.moss.outline);
+      drawPixelRect(x, y, w, h, PALETTE.moss.base);
+      drawPixelRect(x + 2, y, Math.max(3, w - 5), 2, PALETTE.moss.hi);
+      drawPixelRect(x + 1, y + h - 2, w - 2, 2, PALETTE.moss.lo);
+
+      // Signature vertical moss drips
+      const d1x = x + Math.floor(w * 0.22);
+      const d2x = x + Math.floor(w * 0.65);
+      drawPixelRect(d1x - 1, y + h, 5, drip, PALETTE.moss.outline);
+      drawPixelRect(d1x, y + h - 1, 3, drip, PALETTE.moss.base);
+      drawPixelRect(d1x, y + h, 1, Math.max(2, drip - 3), PALETTE.moss.hi);
+
+      const drip2 = Math.max(3, Math.floor(drip * 0.62));
+      drawPixelRect(d2x - 1, y + h, 4, drip2, PALETTE.moss.outline);
+      drawPixelRect(d2x, y + h - 1, 2, drip2, PALETTE.moss.lo);
+
+      // Tiny pixel mushrooms sprouted by tapping or watering moss!
+      for (let i = 0; i < m.mushrooms; i++) {
+        const mx = x + 3 + i * 5;
+        const my = y - 3;
+        drawPixelRect(mx + 1, my + 2, 2, 2, '#f5ebd1');
+        drawPixelRect(mx, my, 4, 2, i % 2 === 0 ? '#e05a47' : '#f2b84b');
+        drawPixelRect(mx + 1, my, 1, 1, '#ffffff');
+      }
+    }
+
+    function drawVine(v) {
+      const sway = v.sway;
+      const bx = Math.round(v.x);
+      const by = Math.round(v.y);
+
+      // Thin hanging roots beneath mortar (matching video under Jake!)
+      if (v.hasRoots) {
+        const rShift = Math.round(sway * 0.2);
+        drawPixelLine(bx, by, bx - 2 + rShift, by + 11, PALETTE.vine.root);
+        drawPixelLine(bx + 2, by, bx + 4 + rShift, by + 8, PALETTE.vine.root);
+        drawPixelLine(bx - 1, by + 4, bx - 5 + rShift, by + 14, PALETTE.vine.root);
+      }
+
+      // Main curving stem with leaves
+      let px = bx;
+      let py = by;
+      for (let i = 1; i <= v.leafCount; i++) {
+        const t = i / v.leafCount;
+        const nx = bx + v.dir * (i * 3.1) + sway * t * 1.1;
+        const ny = by - i * 2.1 + Math.abs(sway) * 0.12;
+        drawPixelLine(px, py, nx, ny, PALETTE.vine.stem);
+
+        const lx = Math.round(nx);
+        const ly = Math.round(ny);
+        const side = i % 2 === 0 ? -1 : 1;
+        drawPixelRect(lx + side, ly - 1, 3, 2, PALETTE.vine.leafDark);
+        drawPixelRect(lx + side, ly - 2, 3, 2, i % 3 === 0 ? PALETTE.vine.leafHi : PALETTE.vine.leaf);
+
+        if (i <= v.blooms) {
+          drawPixelRect(lx, ly - 3, 3, 3, v.bloomColor);
+          drawPixelRect(lx + 1, ly - 2, 1, 1, '#fff5b8');
+        }
+        px = nx;
+        py = ny;
+      }
+    }
+
+    function drawCrumb(c) {
+      const x = Math.round(c.x);
+      const y = Math.round(c.y);
+      drawPixelRect(x - 2, y - 1, 5, 3, '#7a451d');
+      drawPixelRect(x - 2, y - 2, 4, 3, c.color);
+      drawPixelRect(x - 1, y - 2, 2, 1, '#fff2c2');
+    }
+
+    function drawBug(b) {
+      const x = Math.round(b.x);
+      const y = Math.round(b.y);
+      const legMove = Math.sin(b.legPhase) > 0 ? 1 : 0;
+
+      if (b.species === 'spider') {
+        if (!b.held) {
+          drawPixelLine(b.anchorX, b.anchorY, x, y - 2, PALETTE.spider.silk);
+        }
+        drawPixelRect(x - 4, y - 1 + legMove, 2, 1, PALETTE.spider.body);
+        drawPixelRect(x + 3, y - 1 + legMove, 2, 1, PALETTE.spider.body);
+        drawPixelRect(x - 4, y + 1 - legMove, 2, 1, PALETTE.spider.body);
+        drawPixelRect(x + 3, y + 1 - legMove, 2, 1, PALETTE.spider.body);
+        drawPixelRect(x - 2, y - 2, 5, 5, PALETTE.spider.body);
+        drawPixelRect(x - 1, y - 2, 2, 2, PALETTE.spider.hi);
+        drawPixelRect(x - 1, y + 1, 1, 1, PALETTE.spider.eye);
+        drawPixelRect(x + 1, y + 1, 1, 1, PALETTE.spider.eye);
+        return;
+      }
+
+      if (b.species === 'butterfly') {
+        const pal = PALETTE.butterfly[b.colorIdx % PALETTE.butterfly.length];
+        const flap = b.perchTimer > 0
+          ? (Math.sin(state.time * 4) > 0.2 ? 3 : 1)
+          : (Math.sin(b.wingPhase) > 0 ? 4 : 2);
+        drawPixelRect(x - flap - 1, y - 3, flap + 1, 5, pal.trim);
+        drawPixelRect(x - flap, y - 2, flap, 3, pal.wing);
+        drawPixelRect(x - Math.max(1, flap - 1), y - 1, 1, 1, pal.dot);
+        drawPixelRect(x + 1, y - 3, flap + 1, 5, pal.trim);
+        drawPixelRect(x + 1, y - 2, flap, 3, pal.wing);
+        drawPixelRect(x + Math.max(1, flap - 1), y - 1, 1, 1, pal.dot);
+        drawPixelRect(x, y - 2, 1, 4, pal.trim);
+        return;
+      }
+
+      if (b.species === 'caterpillar') {
+        const dir = b.vx >= 0 ? 1 : -1;
+        for (let seg = 0; seg < 4; seg++) {
+          const sx = x - dir * seg * 2;
+          const arch = (seg === 1 || seg === 2) ? Math.round(Math.sin(b.legPhase * 0.5) * 1) : 0;
+          drawPixelRect(sx - 1, y - 1 - arch, 3, 3, PALETTE.caterpillar.lo);
+          drawPixelRect(sx - 1, y - 1 - arch, 2, 2, seg === 0 ? PALETTE.caterpillar.head : PALETTE.caterpillar.hi);
+        }
+        return;
+      }
+
+      if (b.species === 'ladybug') {
+        if (b.flyTimer > 0) {
+          const spread = Math.sin(b.wingPhase) > 0 ? 3 : 1;
+          drawPixelRect(x - spread - 2, y - 2, 3, 3, PALETTE.ladybug.wing);
+          drawPixelRect(x + spread, y - 2, 3, 3, PALETTE.ladybug.wing);
+        }
+        drawPixelRect(x - 2, y - 2, 5, 4, PALETTE.ladybug.shell);
+        drawPixelRect(x - 1, y - 2, 3, 1, PALETTE.ladybug.hi);
+        drawPixelRect(x - 1, y, 1, 1, PALETTE.ladybug.spot);
+        drawPixelRect(x + 1, y - 1, 1, 1, PALETTE.ladybug.spot);
+        drawPixelRect(x + (b.vx >= 0 ? 2 : -3), y - 1, 1, 2, PALETTE.ladybug.spot);
+        return;
+      }
+
+      if (b.species === 'ant') {
+        const dir = b.vx >= 0 ? 1 : -1;
+        drawPixelRect(x - dir * 2, y, 2, 2, PALETTE.ant.body);
+        drawPixelRect(x, y, 2, 2, PALETTE.ant.hi);
+        drawPixelRect(x + dir * 2, y - 1, 2, 2, PALETTE.ant.body);
+        drawPixelRect(x - 1, y + 2 - legMove, 1, 1, PALETTE.ant.leg);
+        drawPixelRect(x + 1, y + 2 + legMove - 1, 1, 1, PALETTE.ant.leg);
+        if (b.carryingCrumb) {
+          drawPixelRect(x + dir * 2, y - 3, 2, 2, '#f5cb78');
+        }
+        return;
+      }
+
+      // Default: Dark Beetle from video
+      if (b.curlTimer > 0) {
+        drawPixelRect(x - 2, y - 2, 4, 4, PALETTE.bug.shell);
+        drawPixelRect(x - 1, y - 2, 2, 1, PALETTE.bug.hi);
+        return;
+      }
+      drawPixelRect(x - 2, y - 1, 5, 3, PALETTE.bug.shell);
+      drawPixelRect(x - 1, y - 1, 2, 1, PALETTE.bug.hi);
+      drawPixelRect(x - 2, y + 2 - legMove, 1, 1, PALETTE.bug.leg);
+      drawPixelRect(x, y + 2 + legMove - 1, 1, 1, PALETTE.bug.leg);
+      drawPixelRect(x + 2, y + 2 - legMove, 1, 1, PALETTE.bug.leg);
+    }
+
+    function drawJake() {
+      const j = state.jake;
+      const activeMood = j.hoverMood || j.mood;
+      const sx = j.stretchX;
+      const sy = j.stretchY;
+      const sq = j.squash * 0.25;
+      const trembleX = (j.tremble > 0 || activeMood === 'scared') ? Math.round(Math.sin(state.time * 75) * 1.2) : 0;
+
+      const jw = Math.round(j.w + Math.abs(sx) * 0.7 + sq);
+      const jh = Math.round(j.h + Math.abs(sy) * 0.6 - sq * 0.5);
+      const jx = Math.round(j.x + (j.w - jw) / 2 + sx * 0.5 + trembleX);
+      const jy = Math.round(j.y + (j.h - jh) / 2 + sy * 0.5);
+
+      // Highlight glowing drop-target ring when user drags an item/creature over Jake!
+      if (state.heldItem) {
+        const isHovering = isPointNearJakeForDrop(state.heldItem.x, state.heldItem.y);
+        pCtx.fillStyle = isHovering ? 'rgba(255, 240, 120, 0.36)' : 'rgba(255, 224, 110, 0.14)';
+        pCtx.fillRect(jx - 3, jy - 3, jw + 6, jh + 6);
+      }
+
+      // Subtle warm aura behind Jake
+      if (activeMood === 'happy' || activeMood === 'love' || activeMood === 'starry' || state.pointer.draggingJake || j.violaTimer > 0) {
+        pCtx.fillStyle = activeMood === 'love' ? 'rgba(255, 130, 165, 0.25)' : 'rgba(255, 226, 94, 0.22)';
+        pCtx.fillRect(jx - 2, jy - 2, jw + 4, jh + 4);
+      }
+
+      // Dark outer rim
+      drawPixelRect(jx + 1, jy - 1, jw - 2, jh + 2, PALETTE.jake.outline);
+      drawPixelRect(jx - 1, jy + 1, jw + 2, jh - 2, PALETTE.jake.outline);
+
+      // Jake's Golden Yellow Brick Body
+      drawPixelRect(jx + 1, jy, jw - 2, jh, PALETTE.jake.base);
+      drawPixelRect(jx, jy + 1, jw, jh - 2, PALETTE.jake.base);
+
+      // Pixel Shading
+      drawPixelRect(jx + 2, jy + 1, jw - 4, 2, PALETTE.jake.hi);
+      drawPixelRect(jx + 1, jy + 2, 2, jh - 5, PALETTE.jake.hi);
+      drawPixelRect(jx + 2, jy + jh - 3, jw - 4, 2, PALETTE.jake.lo);
+      drawPixelRect(jx + jw - 3, jy + 2, 2, jh - 4, PALETTE.jake.lo);
+      drawPixelRect(jx + 3, jy + jh - 1, jw - 6, 1, PALETTE.jake.deepLo);
+
+      // Cute subtle speckles on Jake's sides
+      drawPixelRect(jx + 5, jy + 5, 1, 1, PALETTE.jake.hi);
+      drawPixelRect(jx + 8, jy + jh - 6, 1, 1, PALETTE.jake.lo);
+      drawPixelRect(jx + jw - 7, jy + 6, 1, 1, PALETTE.jake.lo);
+
+      // Blush cheeks
+      const showBlush = activeMood === 'love' ? 0.95 : j.blush;
+      if (showBlush > 0.05) {
+        pCtx.globalAlpha = Math.min(1, showBlush * 0.85);
+        drawPixelRect(jx + 9, jy + jh - 9, 5, 2, PALETTE.jake.blush);
+        drawPixelRect(jx + jw - 14, jy + jh - 9, 5, 2, PALETTE.jake.blush);
+        pCtx.globalAlpha = 1;
+      }
+
+      const cx = Math.round(jx + jw / 2);
+      const cy = Math.round(jy + jh / 2);
+      const leftEyeX = cx - 12;
+      const rightEyeX = cx + 12;
+      const eyeY = cy;
+
+      // --- Draw Jake's 14 Expressive Pixel-Art Eyes ---
+      const canBlink = ['chill', 'smug', 'hungry', 'surprised', 'crosseyed'].includes(activeMood);
+      const isBlinking = canBlink && j.blinkDuration > 0;
+
+      function drawSingleEye(ex, ey, isLeft) {
+        const ox = Math.round(j.eyeOffsetX);
+        const oy = Math.round(j.eyeOffsetY);
+
+        if (activeMood === 'cool') {
+          drawPixelRect(ex - 7, ey - 4, 15, 8, '#171117');
+          drawPixelRect(ex - 6, ey - 3, 13, 6, '#272030');
+          drawPixelLine(ex - 5, ey - 2, ex - 2, ey + 1, '#e8f5ff');
+          drawPixelLine(ex - 3, ey - 2, ex - 1, ey, '#ffffff');
+          return;
+        }
+
+        if (activeMood === 'happy') {
+          drawPixelRect(ex - 5, ey + 1, 11, 2, PALETTE.jake.outline);
+          drawPixelRect(ex - 4, ey - 1, 9, 2, PALETTE.jake.outline);
+          drawPixelRect(ex - 2, ey - 2, 5, 2, PALETTE.jake.outline);
+          drawPixelRect(ex - 3, ey + 1, 7, 2, PALETTE.jake.base);
+          return;
+        }
+
+        if (activeMood === 'love') {
+          const pulse = Math.sin(state.time * 10) > 0 ? 1 : 0;
+          drawPixelRect(ex - 5, ey - 4 - pulse, 11, 9, PALETTE.jake.outline);
+          drawPixelRect(ex - 4, ey - 3 - pulse, 4, 4, '#ff4d79');
+          drawPixelRect(ex + 1, ey - 3 - pulse, 4, 4, '#ff4d79');
+          drawPixelRect(ex - 3, ey - 1 - pulse, 7, 3, '#ff4d79');
+          drawPixelRect(ex - 1, ey + 2 - pulse, 3, 2, '#ff4d79');
+          drawPixelRect(ex - 3, ey - 2 - pulse, 1, 1, '#ffd1dc');
+          return;
+        }
+
+        if (activeMood === 'starry') {
+          drawPixelRect(ex - 6, ey - 5, 13, 11, PALETTE.jake.outline);
+          drawPixelRect(ex - 5, ey - 4, 11, 9, '#2b1b3d');
+          const tw = Math.sin(state.time * 14) > 0 ? 1 : 0;
+          drawPixelRect(ex - 1, ey - 3 - tw, 3, 7 + tw * 2, '#ffe866');
+          drawPixelRect(ex - 3 - tw, ey - 1, 7 + tw * 2, 3, '#ffe866');
+          drawPixelRect(ex, ey, 1, 1, '#ffffff');
+          return;
+        }
+
+        if (activeMood === 'dizzy') {
+          drawPixelRect(ex - 5, ey - 5, 11, 11, PALETTE.jake.outline);
+          drawPixelRect(ex - 4, ey - 4, 9, 9, PALETTE.jake.eyeWhite);
+          const spin = Math.floor(state.time * 12) % 4;
+          const sx1 = spin === 0 ? -2 : spin === 1 ? 2 : spin === 2 ? 2 : -2;
+          const sy1 = spin === 0 ? -2 : spin === 1 ? -2 : spin === 2 ? 2 : 2;
+          drawPixelRect(ex - 2, ey - 2, 5, 5, PALETTE.jake.outline);
+          drawPixelRect(ex - 1, ey - 1, 3, 3, PALETTE.jake.eyeWhite);
+          drawPixelRect(ex + sx1, ey + sy1, 2, 2, PALETTE.jake.outline);
+          return;
+        }
+
+        if (activeMood === 'cry_laugh') {
+          if (isLeft) {
+            drawPixelLine(ex - 4, ey - 3, ex + 2, ey, PALETTE.jake.outline);
+            drawPixelLine(ex - 4, ey + 3, ex + 2, ey, PALETTE.jake.outline);
+            drawPixelRect(ex - 6, ey + 2, 3, 2, '#6ed4ff');
+            drawPixelRect(ex - 8, ey + 4 + (Math.floor(state.time * 10) % 2), 2, 2, '#aef0ff');
+          } else {
+            drawPixelLine(ex + 4, ey - 3, ex - 2, ey, PALETTE.jake.outline);
+            drawPixelLine(ex + 4, ey + 3, ex - 2, ey, PALETTE.jake.outline);
+            drawPixelRect(ex + 4, ey + 2, 3, 2, '#6ed4ff');
+            drawPixelRect(ex + 7, ey + 4 + (Math.floor(state.time * 10) % 2), 2, 2, '#aef0ff');
+          }
+          return;
+        }
+
+        if (activeMood === 'scared') {
+          drawPixelRect(ex - 6, ey - 6, 13, 13, PALETTE.jake.outline);
+          drawPixelRect(ex - 5, ey - 5, 11, 11, PALETTE.jake.eyeWhite);
+          const jiggle = Math.round(Math.sin(state.time * 55) * 1);
+          drawPixelRect(ex - 1 + jiggle, ey - 1, 3, 3, PALETTE.jake.outline);
+          return;
+        }
+
+        if (isBlinking || activeMood === 'sleepy') {
+          const lidH = isBlinking ? 3 : 5;
+          drawPixelRect(ex - 6, ey - Math.floor(lidH / 2), 13, lidH, PALETTE.jake.outline);
+          drawPixelRect(ex - 4, ey, 9, isBlinking ? 1 : 2, PALETTE.jake.eyeWhite);
+          return;
+        }
+
+        if (activeMood === 'boop') {
+          if (isLeft) {
+            drawPixelLine(ex - 4, ey - 3, ex + 2, ey, PALETTE.jake.outline);
+            drawPixelLine(ex - 4, ey + 3, ex + 2, ey, PALETTE.jake.outline);
+            drawPixelLine(ex - 4, ey - 2, ex + 1, ey, PALETTE.jake.outline);
+            drawPixelLine(ex - 4, ey + 2, ex + 1, ey, PALETTE.jake.outline);
+          } else {
+            drawPixelLine(ex + 4, ey - 3, ex - 2, ey, PALETTE.jake.outline);
+            drawPixelLine(ex + 4, ey + 3, ex - 2, ey, PALETTE.jake.outline);
+            drawPixelLine(ex + 4, ey - 2, ex - 1, ey, PALETTE.jake.outline);
+            drawPixelLine(ex + 4, ey + 2, ex - 1, ey, PALETTE.jake.outline);
+          }
+          return;
+        }
+
+        const r = (activeMood === 'surprised' || activeMood === 'hungry') ? 7 : 6;
+        drawPixelRect(ex - r + 1, ey - r, r * 2 - 1, r * 2 + 1, PALETTE.jake.outline);
+        drawPixelRect(ex - r, ey - r + 1, r * 2 + 1, r * 2 - 1, PALETTE.jake.outline);
+
+        const shiftX = activeMood === 'crosseyed' ? (isLeft ? 2 : -2) : ox;
+        const shiftY = activeMood === 'crosseyed' ? 1 : oy;
+        const ir = r - 2;
+        drawPixelRect(ex - ir + shiftX, ey - ir + shiftY - 1, ir * 2 + 1, ir * 2 + 3, PALETTE.jake.eyeWhite);
+        drawPixelRect(ex - ir + shiftX - 1, ey - ir + shiftY, ir * 2 + 3, ir * 2 + 1, PALETTE.jake.eyeWhite);
+
+        if (activeMood === 'smug') {
+          drawPixelRect(ex - 6, ey - 6, 13, 4, PALETTE.jake.base);
+          drawPixelRect(ex - 6, ey - 2, 13, 2, PALETTE.jake.outline);
+        }
+        if (activeMood === 'hungry') {
+          drawPixelRect(ex - 2 + shiftX, ey - 2 + shiftY, 2, 2, '#ffe866');
+        }
+      }
+
+      drawSingleEye(leftEyeX, eyeY, true);
+      drawSingleEye(rightEyeX, eyeY, false);
+
+      if (activeMood === 'cool') {
+        drawPixelRect(cx - 5, eyeY - 2, 11, 2, '#171117');
+      }
+
+      if (activeMood === 'scared') {
+        const dropY = jy + 3 + Math.round(Math.sin(state.time * 10) * 1);
+        drawPixelRect(jx + jw - 9, dropY, 2, 4, '#6cd4ff');
+        drawPixelRect(jx + jw - 8, dropY + 1, 1, 1, '#ffffff');
+      }
+
+      // --- Draw Jake's Iconic Jowls / Snout & Black Nose ---
+      const wiggle = j.snoutWiggle > 0 ? Math.round(Math.sin(state.time * 48) * 1.4) : 0;
+      const sx0 = cx + wiggle;
+      const sy0 = cy + 1;
+
+      drawPixelRect(sx0 - 5, sy0 - 2, 11, 2, PALETTE.jake.outline);
+      drawPixelRect(sx0 - 6, sy0 - 1, 2, 7, PALETTE.jake.outline);
+      drawPixelRect(sx0 + 5, sy0 - 1, 2, 7, PALETTE.jake.outline);
+      drawPixelRect(sx0 - 5, sy0 + 5, 3, 2, PALETTE.jake.outline);
+      drawPixelRect(sx0 + 3, sy0 + 5, 3, 2, PALETTE.jake.outline);
+      drawPixelRect(sx0 - 3, sy0 + 4, 7, 1, PALETTE.jake.outline);
+
+      drawPixelRect(sx0 - 4, sy0, 9, 4, PALETTE.jake.base);
+      drawPixelRect(sx0 - 4, sy0 + 3, 2, 2, PALETTE.jake.base);
+      drawPixelRect(sx0 + 3, sy0 + 3, 2, 2, PALETTE.jake.base);
+
+      drawPixelRect(sx0 - 2, sy0, 5, 3, PALETTE.jake.outline);
+      drawPixelRect(sx0 - 1, sy0, 2, 1, '#5e3c26');
+
+      if (j.chewTimer > 0) {
+        const chewOpen = Math.sin(state.time * 24) > 0;
+        drawPixelRect(sx0 - 2, sy0 + 5, 4, chewOpen ? 3 : 1, '#993326');
+        if (chewOpen) drawPixelRect(sx0 - 1, sy0 + 6, 2, 1, '#f5d296');
+      } else if (j.isSpeaking) {
+        // Pixel-art lip-sync animation while Jake's voice is playing!
+        const talkPhase = Math.sin(state.time * 22) * 0.5 + Math.sin(state.time * 37) * 0.5;
+        const mouthH = talkPhase > 0.2 ? 4 : talkPhase > -0.25 ? 2 : 1;
+        drawPixelRect(sx0 - 3, sy0 + 5, 6, mouthH, '#6b1b16');
+        if (mouthH >= 3) {
+          drawPixelRect(sx0 - 2, sy0 + 7, 4, 1, '#ff8599');
+        }
+      } else if (activeMood === 'hungry' || activeMood === 'surprised' || activeMood === 'starry') {
+        drawPixelRect(sx0 - 2, sy0 + 5, 5, 4, '#6b1b16');
+        drawPixelRect(sx0 - 1, sy0 + 7, 3, 2, '#ff8599');
+        if (activeMood === 'hungry') {
+          drawPixelRect(sx0 + 3, sy0 + 7, 1, 3, '#8be4ff');
+        }
+      } else if (activeMood === 'scared' || activeMood === 'dizzy') {
+        drawPixelRect(sx0 - 3, sy0 + 5, 2, 2, '#4a1711');
+        drawPixelRect(sx0 - 1, sy0 + 6, 2, 2, '#4a1711');
+        drawPixelRect(sx0 + 1, sy0 + 5, 2, 2, '#4a1711');
+      } else if (activeMood === 'happy' || activeMood === 'cry_laugh' || activeMood === 'love') {
+        drawPixelRect(sx0 - 3, sy0 + 5, 6, 3, '#993326');
+        drawPixelRect(sx0 - 2, sy0 + 6, 4, 2, '#ff8599');
+      } else if (activeMood === 'crosseyed') {
+        drawPixelRect(sx0 - 2, sy0 + 5, 4, 2, '#7d261d');
+        drawPixelRect(sx0, sy0 + 6, 2, 3, '#ff7d93');
+      } else if (activeMood === 'cool' || activeMood === 'smug') {
+        drawPixelRect(sx0 - 2, sy0 + 6, 4, 1, PALETTE.jake.outline);
+        drawPixelRect(sx0 + 2, sy0 + 5, 2, 1, PALETTE.jake.outline);
+      } else {
+        drawPixelRect(sx0 - 2, sy0 + 5, 4, 2, PALETTE.jake.deepLo);
+      }
+
+      // --- Wearable Accessories dropped onto Jake ---
+      if (j.accessory === 'moss_hat') {
+        const hx = cx - 14;
+        const hy = jy - 5;
+        drawPixelRect(hx - 1, hy + 1, 30, 6, PALETTE.moss.outline);
+        drawPixelRect(hx, hy, 28, 6, PALETTE.moss.base);
+        drawPixelRect(hx + 2, hy, 22, 2, PALETTE.moss.hi);
+        drawPixelRect(hx + 4, hy + 5, 4, 4, PALETTE.moss.base);
+        drawPixelRect(hx + 20, hy + 5, 3, 3, PALETTE.moss.lo);
+        drawPixelRect(hx + 12, hy - 3, 4, 2, '#e05a47');
+        drawPixelRect(hx + 13, hy - 1, 2, 2, '#f5ebd1');
+      } else if (j.accessory === 'flower') {
+        const fx = jx + jw - 7;
+        const fy = jy + 1;
+        drawPixelRect(fx - 2, fy + 1, 3, 2, PALETTE.vine.leafHi);
+        drawPixelRect(fx - 1, fy - 2, 3, 5, j.accessoryColor);
+        drawPixelRect(fx - 2, fy - 1, 5, 3, j.accessoryColor);
+        drawPixelRect(fx, fy, 1, 1, '#fff5b8');
+      } else if (j.accessory === 'caterpillar_brow') {
+        const ex = leftEyeX - 4;
+        const ey = eyeY - 9;
+        for (let seg = 0; seg < 4; seg++) {
+          const wig = Math.round(Math.sin(state.time * 8 + seg) * 0.8);
+          drawPixelRect(ex + seg * 2, ey + wig, 3, 3, PALETTE.caterpillar.lo);
+          drawPixelRect(ex + seg * 2, ey + wig, 2, 2, seg === 3 ? PALETTE.caterpillar.head : PALETTE.caterpillar.hi);
+        }
+      } else if (j.accessory === 'gem_crown') {
+        const gx = cx;
+        const gy = jy - 5;
+        drawPixelRect(gx - 5, gy + 3, 11, 2, '#f6bd20');
+        drawPixelRect(gx - 2, gy - 1, 5, 5, '#2b95c4');
+        drawPixelRect(gx - 1, gy - 2, 3, 5, '#6ceeff');
+        drawPixelRect(gx, gy - 1, 1, 2, '#ffffff');
+      }
+
+      // --- Perched Creatures interacting right on Jake ---
+      if (j.perchedBug === 'butterfly') {
+        const pal = PALETTE.butterfly[j.perchedColorIdx % PALETTE.butterfly.length];
+        const flap = Math.sin(state.time * 4) > 0.2 ? 3 : 1;
+        const bx = cx;
+        const by = sy0 - 1;
+        drawPixelRect(bx - flap - 1, by - 2, flap + 1, 4, pal.trim);
+        drawPixelRect(bx - flap, by - 1, flap, 2, pal.wing);
+        drawPixelRect(bx + 1, by - 2, flap + 1, 4, pal.trim);
+        drawPixelRect(bx + 1, by - 1, flap, 2, pal.wing);
+        drawPixelRect(bx, by - 2, 1, 4, pal.trim);
+      } else if (j.perchedBug === 'ladybug') {
+        const bx = jx + 12;
+        const by = jy - 1;
+        drawPixelRect(bx - 2, by - 2, 5, 4, PALETTE.ladybug.shell);
+        drawPixelRect(bx - 1, by - 2, 3, 1, PALETTE.ladybug.hi);
+        drawPixelRect(bx - 1, by, 1, 1, PALETTE.ladybug.spot);
+        drawPixelRect(bx + 1, by - 1, 1, 1, PALETTE.ladybug.spot);
+      } else if (j.perchedBug === 'beetle') {
+        const bx = cx + Math.round(Math.sin(state.time * 3) * 4);
+        const by = jy + 3;
+        drawPixelRect(bx - 1, by - 1, 3, 3, PALETTE.bug.shell);
+        drawPixelRect(bx, by - 1, 1, 1, PALETTE.bug.hi);
+      } else if (j.perchedBug === 'ant') {
+        const bx = cx + Math.round(Math.sin(state.time * 7) * 5);
+        const by = sy0 - 2;
+        drawPixelRect(bx - 2, by, 2, 2, PALETTE.ant.body);
+        drawPixelRect(bx, by, 2, 2, PALETTE.ant.hi);
+      } else if (j.perchedBug === 'snail') {
+        const bx = jx + 11;
+        const by = jy - 2;
+        drawPixelRect(bx - 2, by + 1, 6, 2, '#e3d0a8');
+        drawPixelRect(bx - 2, by - 2, 4, 4, '#c77a40');
+        drawPixelRect(bx - 1, by - 1, 2, 2, '#995324');
+        drawPixelRect(bx + 3, by - 1, 1, 2, '#e3d0a8');
+      }
+
+      // Tiny wooden Viola when performing
+      if (j.violaTimer > 0) {
+        const vx = Math.round(jx + jw - 11);
+        const vy = Math.round(jy + jh - 11);
+        const bowShift = Math.round(Math.sin(state.time * 14) * 2.5);
+        drawPixelRect(vx, vy + 2, 6, 5, '#8c3b19');
+        drawPixelRect(vx + 1, vy + 1, 4, 7, '#a84c22');
+        drawPixelRect(vx + 2, vy + 3, 2, 3, '#54200c');
+        drawPixelRect(vx + 2, vy - 3, 2, 4, '#3d180a');
+        drawPixelLine(vx - 3 + bowShift, vy + 5, vx + 8 + bowShift, vy + 2, '#ffe8b8');
+      }
+    }
+
+    function drawParticles() {
+      for (const p of state.particles) {
+        const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+        const x = Math.round(p.x);
+        const y = Math.round(p.y);
+        pCtx.globalAlpha = alpha;
+
+        if (p.kind === 'heart') {
+          drawPixelRect(x - 2, y - 1, 2, 2, p.color);
+          drawPixelRect(x + 1, y - 1, 2, 2, p.color);
+          drawPixelRect(x - 1, y, 3, 2, p.color);
+          drawPixelRect(x, y + 2, 1, 1, p.color);
+        } else if (p.kind === 'note') {
+          drawPixelRect(x, y, 2, 2, p.color);
+          drawPixelRect(x + 1, y - 4, 1, 5, p.color);
+          drawPixelRect(x + 2, y - 4, 2, 1, p.color);
+        } else if (p.kind === 'zzz') {
+          drawPixelRect(x, y, 3, 1, p.color);
+          drawPixelRect(x + 1, y + 1, 1, 1, p.color);
+          drawPixelRect(x, y + 2, 3, 1, p.color);
+        } else if (p.kind === 'drop') {
+          drawPixelRect(x, y - 1, 1, 3, p.color);
+          drawPixelRect(x, y, 2, 1, '#c8f0ff');
+        } else {
+          drawPixelRect(x, y, p.size, p.size, p.color);
+        }
+      }
+      pCtx.globalAlpha = 1;
+    }
+
+    function drawAtmosphere() {
+      // Diagonal warm golden sunbeams matching the video!
+      if (state.env === 'sun') {
+        pCtx.save();
+        pCtx.fillStyle = 'rgba(255, 224, 138, 0.13)';
+        const drift = Math.sin(state.time * 0.4) * 6;
+        pCtx.beginPath();
+        pCtx.moveTo(-20 + drift, 0);
+        pCtx.lineTo(42 + drift, 0);
+        pCtx.lineTo(state.vWidth + 10 + drift, state.vHeight);
+        pCtx.lineTo(state.vWidth - 78 + drift, state.vHeight);
+        pCtx.closePath();
+        pCtx.fill();
+
+        pCtx.fillStyle = 'rgba(255, 210, 115, 0.08)';
+        pCtx.beginPath();
+        pCtx.moveTo(84 + drift, 0);
+        pCtx.lineTo(132 + drift, 0);
+        pCtx.lineTo(state.vWidth + 110 + drift, state.vHeight);
+        pCtx.lineTo(state.vWidth + 40 + drift, state.vHeight);
+        pCtx.closePath();
+        pCtx.fill();
+        pCtx.restore();
+      } else if (state.env === 'rain') {
+        pCtx.fillStyle = 'rgba(25, 45, 72, 0.24)';
+        pCtx.fillRect(0, 0, state.vWidth, state.vHeight);
+        for (const r of state.rainDrops) {
+          drawPixelLine(r.x, r.y, r.x - 1.5, r.y + r.len, 'rgba(182, 224, 255, 0.65)');
+        }
+      } else if (state.env === 'night') {
+        pCtx.fillStyle = 'rgba(16, 18, 48, 0.48)';
+        pCtx.fillRect(0, 0, state.vWidth, state.vHeight);
+      }
+
+      // Floating Golden Sparkles (Sun) or Glowing Fireflies (Night)
+      for (const s of state.sparkles) {
+        const tw = 0.35 + 0.65 * Math.abs(Math.sin(s.phase));
+        const x = Math.round(s.x);
+        const y = Math.round(s.y);
+        pCtx.globalAlpha = state.env === 'rain' ? tw * 0.35 : tw;
+        const col = state.env === 'night' ? '#c8ff75' : '#ffebb0';
+        drawPixelRect(x, y, 1, 1, '#ffffff');
+        if (tw > 0.68) {
+          drawPixelRect(x - 1, y, 1, 1, col);
+          drawPixelRect(x + 1, y, 1, 1, col);
+          drawPixelRect(x, y - 1, 1, 1, col);
+          drawPixelRect(x, y + 1, 1, 1, col);
+        }
+      }
+      pCtx.globalAlpha = 1;
+    }
+
+    function drawHeldItem(item) {
+      const x = Math.round(item.x);
+      const y = Math.round(item.y) - 3;
+      const bob = Math.round(Math.sin(state.time * 14) * 1);
+
+      pCtx.fillStyle = 'rgba(20, 8, 4, 0.38)';
+      pCtx.fillRect(x - 3, y + 5, 7, 2);
+
+      if (item.kind === 'bug' && item.ref) {
+        const prevY = item.ref.y;
+        item.ref.y = y + bob;
+        drawBug(item.ref);
+        item.ref.y = prevY;
+      } else if (item.kind === 'moss') {
+        drawPixelRect(x - 4, y - 2 + bob, 9, 5, PALETTE.moss.outline);
+        drawPixelRect(x - 3, y - 1 + bob, 7, 3, PALETTE.moss.base);
+        drawPixelRect(x - 2, y - 1 + bob, 4, 1, PALETTE.moss.hi);
+      } else if (item.kind === 'flower') {
+        drawPixelRect(x - 1, y - 2 + bob, 3, 5, item.color || '#ff7b9c');
+        drawPixelRect(x - 2, y - 1 + bob, 5, 3, item.color || '#ff7b9c');
+        drawPixelRect(x, y + bob, 1, 1, '#fff5b8');
+      } else if (item.kind === 'sparkle') {
+        drawPixelRect(x - 2, y + bob, 5, 1, '#fff3a8');
+        drawPixelRect(x, y - 2 + bob, 1, 5, '#fff3a8');
+        drawPixelRect(x - 1, y - 1 + bob, 3, 3, '#ffffff');
+      } else if (item.kind === 'crumb') {
+        drawPixelRect(x - 2, y - 1 + bob, 5, 3, item.color || '#f2c179');
+        drawPixelRect(x - 1, y - 1 + bob, 2, 1, '#fff2c2');
+      } else if (item.kind === 'gem') {
+        drawPixelRect(x - 2, y - 2 + bob, 5, 5, '#2b95c4');
+        drawPixelRect(x - 1, y - 3 + bob, 3, 6, '#6ceeff');
+        drawPixelRect(x, y - 1 + bob, 1, 2, '#ffffff');
+      } else if (item.kind === 'snail') {
+        drawPixelRect(x - 3, y + 1 + bob, 6, 2, '#e3d0a8');
+        drawPixelRect(x - 3, y - 2 + bob, 4, 4, '#c77a40');
+        drawPixelRect(x + 2, y - 1 + bob, 1, 2, '#e3d0a8');
+      }
+    }
+
+    function render() {
+      if (canvas.width <= 0 || canvas.height <= 0 || pixelCanvas.width <= 0 || pixelCanvas.height <= 0) {
+        return;
+      }
+
+      // 1. Mortar Background
+      drawPixelRect(0, 0, state.vWidth, state.vHeight, PALETTE.mortar);
+
+      // 2. Wall Bricks
+      for (const b of state.bricks) {
+        drawBrick(b);
+      }
+
+      // 3. Creeping Vines & Roots
+      for (const v of state.vines) {
+        drawVine(v);
+      }
+
+      // 4. Squishy Moss Patches & Mushrooms
+      for (const m of state.mossPatches) {
+        drawMoss(m);
+      }
+
+      // 5. Jake the Brick
+      drawJake();
+
+      // 6. Dropped Pancake Crumbs
+      for (const c of state.crumbs) {
+        drawCrumb(c);
+      }
+
+      // 7. All 6 Insect Species (skip currently held bug so it draws on top)
+      for (const b of state.bugs) {
+        if (!b.held) drawBug(b);
+      }
+
+      // 8. Interactive Particles
+      drawParticles();
+
+      // 9. Lighting, Sunbeams, Rain & Night Fireflies
+      drawAtmosphere();
+
+      // 10. Currently Grabbed Creature or Wall Object
+      if (state.heldItem) {
+        drawHeldItem(state.heldItem);
+      }
+
+      // Blit low-res pixel buffer sharply onto display canvas
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pixelCanvas, 0, 0, canvas.width, canvas.height);
+    }
+
+    // --------------------------------------------------------------------------
+    // 9. UI CONTROLS & MAIN LOOP
+    // --------------------------------------------------------------------------
+    function setTool(toolName) {
+      state.tool = toolName;
+      document.querySelectorAll('[data-tool]').forEach((btn) => {
+        if (btn.dataset.tool === toolName) {
+          btn.classList.add('active-tool');
+        } else {
+          btn.classList.remove('active-tool');
+        }
+      });
+    }
+
+    function setEnv(envName, silent = false) {
+      state.env = envName;
+      sound.setWeather(envName);
+      document.querySelectorAll('[data-env]').forEach((btn) => {
+        if (btn.dataset.env === envName) {
+          btn.classList.add('active-tool');
+        } else {
+          btn.classList.remove('active-tool');
+        }
+      });
+
+      if (envName === 'night') {
+        state.jake.mood = 'sleepy';
+        state.jake.moodTimer = 99;
+      } else if (state.jake.mood === 'sleepy') {
+        state.jake.mood = 'chill';
+        state.jake.moodTimer = 0;
+      }
+
+      if (!silent) {
+        showJakeSpeech(envName);
+        unlockDiscovery('weather_vibe');
+      }
+    }
+
+    function setupUI() {
+      // Unlock audio, start cozy BGM & warm up upcoming voice lines cleanly on first user tap/click
+      const markInteracted = () => {
+        state.userInteracted = true;
+        resetAfkTimer();
+        sound.ensureReady();
+        const ch0 = LIVE_RADIO_CHAPTERS[state.radioChapter % LIVE_RADIO_CHAPTERS.length];
+        if (ch0) jakeVoice.prefetch(ch0.text, ch0.mood, true);
+        if (EXPRESSION_SHOWCASE[0]) jakeVoice.prefetch(EXPRESSION_SHOWCASE[0].text, EXPRESSION_SHOWCASE[0].mood, false);
+        const firstAfk = getNextAfkQuote(true);
+        if (firstAfk) jakeVoice.prefetch(firstAfk.text, firstAfk.mood, false);
+      };
+      document.addEventListener('pointerdown', markInteracted, { once: true });
+      document.addEventListener('keydown', markInteracted, { once: true });
+      document.addEventListener('pointerdown', resetAfkTimer);
+      document.addEventListener('keydown', resetAfkTimer);
+
+      // Tool Switcher (Hand / Water / Pancake Crumb)
+      document.querySelectorAll('[data-tool]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.userInteracted = true;
+          resetAfkTimer();
+          setTool(btn.dataset.tool);
+          sound.ensureReady();
+          sound.playBrickKnock(2, 1, true);
+        });
+      });
+
+      // Weather Switcher
+      document.querySelectorAll('[data-env]').forEach((btn) => {
+        btn.addEventListener('click', () => setEnv(btn.dataset.env, false));
+      });
+
+      // Chat / Story Drawer
+      document.getElementById('chatToggleBtn').addEventListener('click', () => {
+        if (state.chatOpen) closeChatDrawer();
+        else openChatDrawer(state.activeStoryId);
+      });
+      document.getElementById('closeChatBtn').addEventListener('click', closeChatDrawer);
+      document.querySelectorAll('[data-story]').forEach((tab) => {
+        tab.addEventListener('click', () => renderStoryNode(tab.dataset.story, 'start'));
+      });
+
+      // Viola Concert Button (cycles through 3 expressive pieces)
+      document.getElementById('violaBtn').addEventListener('click', () => {
+        state.userInteracted = true;
+        startViolaConcert();
+      });
+
+      // 14-Expression Showcase Button
+      document.getElementById('moodBtn').addEventListener('click', () => {
+        state.userInteracted = true;
+        const item = EXPRESSION_SHOWCASE[state.moodCycleIdx % EXPRESSION_SHOWCASE.length];
+        state.moodCycleIdx++;
+        state.jake.mood = item.mood;
+        state.jake.moodTimer = 3.8;
+        state.jake.velSquash = 12;
+        if (item.mood === 'love') {
+          state.jake.blush = 1.0;
+          spawnHeart(state.jake.x + state.jake.w / 2, state.jake.y - 3);
+        }
+        if (item.mood === 'scared') state.jake.tremble = 1.1;
+        showJakeSpeech('tap', item.text, `🎭 Biểu cảm ${((state.moodCycleIdx - 1) % EXPRESSION_SHOWCASE.length) + 1}/${EXPRESSION_SHOWCASE.length}`);
+        unlockDiscovery('jake_boop');
+        const nextItem = EXPRESSION_SHOWCASE[state.moodCycleIdx % EXPRESSION_SHOWCASE.length];
+        if (nextItem) jakeVoice.prefetch(nextItem.text, nextItem.mood, false);
+      });
+
+      // Background Music Toggle (independent from SFX)
+      const musicToggleBtn = document.getElementById('musicToggleBtn');
+      const musicToggleIcon = document.getElementById('musicToggleIcon');
+      musicToggleBtn.addEventListener('click', () => {
+        state.userInteracted = true;
+        const musicOff = sound.toggleMusic();
+        if (musicOff) {
+          musicToggleBtn.classList.remove('active-tool');
+          musicToggleBtn.classList.add('opacity-60');
+          musicToggleIcon.textContent = '🔕';
+        } else {
+          musicToggleBtn.classList.add('active-tool');
+          musicToggleBtn.classList.remove('opacity-60');
+          musicToggleIcon.textContent = '🎵';
+        }
+      });
+
+      // Sound Effects Toggle (SFX, Rain Ambience & Viola)
+      const soundToggleBtn = document.getElementById('soundToggleBtn');
+      const soundToggleIcon = document.getElementById('soundToggleIcon');
+      soundToggleBtn.addEventListener('click', () => {
+        state.userInteracted = true;
+        const muted = sound.toggleMute();
+        if (muted) {
+          jakeVoice.stop();
+          soundToggleBtn.classList.remove('active-tool');
+          soundToggleBtn.classList.add('opacity-60');
+          soundToggleIcon.textContent = '🔇';
+        } else {
+          soundToggleBtn.classList.add('active-tool');
+          soundToggleBtn.classList.remove('opacity-60');
+          soundToggleIcon.textContent = '🔊';
+        }
+      });
+
+      // Jake Voice Acting Toggle
+      const voiceToggleBtn = document.getElementById('voiceToggleBtn');
+      const voiceToggleIcon = document.getElementById('voiceToggleIcon');
+      voiceToggleBtn.addEventListener('click', () => {
+        state.userInteracted = true;
+        jakeVoice.enabled = !jakeVoice.enabled;
+        if (jakeVoice.enabled) {
+          voiceToggleBtn.classList.add('active-tool');
+          voiceToggleBtn.classList.remove('opacity-60');
+          voiceToggleIcon.textContent = '🎙️';
+          if (!sound.muted && state.lastSpokenText) {
+            jakeVoice.speak(state.lastSpokenText, state.jake.mood);
+          }
+        } else {
+          voiceToggleBtn.classList.remove('active-tool');
+          voiceToggleBtn.classList.add('opacity-60');
+          voiceToggleIcon.textContent = '🔇';
+          jakeVoice.stop();
+        }
+      });
+
+      // Voice Mode Switcher (AI Prefetch vs 0ms Instant Voice)
+      const voiceModeBtn = document.getElementById('voiceModeBtn');
+      if (voiceModeBtn) {
+        voiceModeBtn.addEventListener('click', () => {
+          state.userInteracted = true;
+          const mode = jakeVoice.toggleMode();
+          voiceModeBtn.textContent = mode === 'ai' ? '🎙️ AI Nhanh' : '🚀 Tức thì';
+          if (jakeVoice.enabled && !sound.muted && state.lastSpokenText) {
+            jakeVoice.speak(state.lastSpokenText, state.jake.mood);
+          }
+        });
+      }
+
+      // Voice Speed Switcher (inside Chat Drawer)
+      const voiceSpeedBtn = document.getElementById('voiceSpeedBtn');
+      if (voiceSpeedBtn) {
+        voiceSpeedBtn.addEventListener('click', () => {
+          state.userInteracted = true;
+          const spd = jakeVoice.cycleSpeed();
+          voiceSpeedBtn.textContent = `⚡ ${spd}x`;
+          if (jakeVoice.enabled && !sound.muted && state.lastSpokenText && !state.jake.isSpeaking) {
+            jakeVoice.speak(state.lastSpokenText, state.jake.mood);
+          }
+        });
+      }
+
+      // Replay Voice Button (inside Chat Drawer)
+      document.getElementById('replayVoiceBtn').addEventListener('click', () => {
+        state.userInteracted = true;
+        if (!jakeVoice.enabled) {
+          jakeVoice.enabled = true;
+          voiceToggleBtn.classList.add('active-tool');
+          voiceToggleIcon.textContent = '🎙️';
+        }
+        if (state.lastSpokenText && !sound.muted) {
+          jakeVoice.speak(state.lastSpokenText, state.jake.mood);
+        }
+      });
+
+      // Reset Wall
+      document.getElementById('resetWallBtn').addEventListener('click', () => {
+        state.seed = Math.floor(Math.random() * 100000);
+        state.jake.accessory = null;
+        state.jake.perchedBug = null;
+        initWorld(true);
+        showJakeSpeech('tap', 'Tường gạch mới tinh luôn nè! Cùng khám phá tiếp nhé!');
+      });
+
+      // Discovery Guide Modal
+      const guideModal = document.getElementById('guideModal');
+      const openGuide = () => {
+        renderGuideModal();
+        guideModal.classList.remove('hidden');
+        guideModal.classList.add('flex');
+      };
+      const closeGuide = () => {
+        guideModal.classList.add('hidden');
+        guideModal.classList.remove('flex');
+      };
+      document.getElementById('openGuideBtn').addEventListener('click', openGuide);
+      document.getElementById('closeGuideBtn').addEventListener('click', closeGuide);
+      document.getElementById('closeGuideBtn2').addEventListener('click', closeGuide);
+      guideModal.addEventListener('click', (e) => {
+        if (e.target === guideModal) closeGuide();
+      });
+
+      // Resize Handling
+      let resizeTimer = null;
+      const handleResize = () => {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => initWorld(true), 120);
+      };
+      window.addEventListener('resize', handleResize);
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => {
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0 && Math.abs(rect.width - canvas.width / Math.min(window.devicePixelRatio || 1, 2)) > 4) {
+            handleResize();
+          }
+        });
+        ro.observe(canvas);
+      }
+    }
+
+    let lastFrameTime = 0;
+    function gameLoop(timestamp) {
+      if (!lastFrameTime) lastFrameTime = timestamp;
+      const dt = Math.min(0.05, Math.max(0.001, (timestamp - lastFrameTime) / 1000));
+      lastFrameTime = timestamp;
+
+      update(dt);
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      setupUI();
+      initWorld(true);
+      renderGuideModal();
+      setTimeout(() => {
+        showJakeSpeech('tap', 'Chào bạn! Chạm vào mình hoặc gõ gạch để nghe mình lồng tiếng kể chuyện trực tiếp nhé!', '🎙️ Lồng Tiếng Sẵn Sàng', true);
+      }, 450);
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
