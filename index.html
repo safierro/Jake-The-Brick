@@ -197,10 +197,24 @@
           <span class="text-xs sm:text-sm font-bold text-[#ffdb58] truncate">Tâm Sự Cùng Jake</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
-          <button id="voiceModeBtn" class="cozy-btn px-2 h-7 rounded-lg bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[10px] font-bold text-[#ffe699]" title="Chuyển giữa giọng AI tải trước và giọng tức thì không độ trễ">🎙️ AI Nhanh</button>
+          <button id="apiKeyToggleBtn" class="cozy-btn w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs font-bold text-[#ffdb58]" title="Nhập Gemini API Key (lưu cục bộ) để bật giọng AI trên GitHub Pages">🔑</button>
+          <button id="voiceModeBtn" class="cozy-btn px-2 h-7 rounded-lg bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[10px] font-bold text-[#ffe699]" title="Chuyển giữa giọng AI tải trước và giọng tiếng Việt của trình duyệt">🎙️ AI Nhanh</button>
           <button id="voiceSpeedBtn" class="cozy-btn px-2 h-7 rounded-lg bg-[#f6bd20]/20 hover:bg-[#f6bd20]/35 border border-[#f6bd20]/40 text-[10px] font-bold text-[#ffe699]" title="Chỉnh tốc độ nói của Jake">⚡ 1.25x</button>
           <button id="replayVoiceBtn" class="cozy-btn w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs font-bold text-[#ffdb58]" title="Nghe Jake đọc lại câu này">🔊</button>
           <button id="closeChatBtn" class="cozy-btn w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs font-bold text-[#ffdb58]">✕</button>
+        </div>
+      </div>
+
+      <!-- Optional Local Gemini API Key Panel (Safe for GitHub Pages — stored only in localStorage) -->
+      <div id="apiKeyPanel" class="hidden px-3.5 py-2.5 bg-[#1f0d07]/90 border-b border-[#f6bd20]/25 space-y-1.5">
+        <div class="text-[11px] font-bold text-[#ffdb58]">🔑 Cài đặt giọng nói cho GitHub Pages</div>
+        <div id="voiceHintText" class="text-[11px] leading-snug text-[#e8cda4]">
+          Dán Gemini API Key (chỉ lưu trong trình duyệt của bạn, không lộ trên GitHub) để dùng giọng AI Algenib, hoặc dùng giọng tiếng Việt sẵn có của trình duyệt.
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="apiKeyInput" type="password" autocomplete="off" placeholder="Dán Gemini API Key (AIza...)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-[#36180f] border border-[#f6bd20]/40 text-xs text-[#fff4d9] placeholder-[#b9956b] focus:outline-none focus:border-[#ffdb58]" />
+          <button id="saveApiKeyBtn" class="cozy-btn active-tool px-2.5 py-1.5 rounded-xl text-[11px] font-bold shrink-0">Lưu</button>
+          <button id="clearApiKeyBtn" class="cozy-btn px-2 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#ffd1b3] shrink-0" title="Xóa key đã lưu">Xóa</button>
         </div>
       </div>
 
@@ -1171,11 +1185,24 @@
     class JakeVoiceEngine {
       constructor() {
         this.enabled = true;
-        this.mode = 'ai'; // 'ai' (Gemini TTS + smart prefetch) | 'instant' (0ms browser speech)
+        this.apiKey = '';
+        try {
+          this.apiKey = (localStorage.getItem('jake_gemini_api_key') || '').trim();
+        } catch (e) {}
+
+        const host = typeof window !== 'undefined' && window.location ? window.location.hostname : '';
+        const proto = typeof window !== 'undefined' && window.location ? window.location.protocol : '';
+        // Outside Gemini Preview (e.g. GitHub Pages / local file), empty apiKey cannot call Gemini TTS
+        this.isExternalStaticHost = proto === 'file:' || host.endsWith('github.io') || host === 'localhost' || host === '127.0.0.1';
+        this.aiAuthFailed = this.isExternalStaticHost && !this.apiKey;
+        this.mode = this.aiAuthFailed ? 'instant' : 'ai';
+
         this.speedIdx = 0;
         this.requestId = 0;
         this.currentAudio = null;
+        this.currentUtterance = null;
         this.fallbackVoice = null;
+        this.hasVietnameseVoice = false;
         this.cache = new Map();
         this.inFlight = new Map();
         this.prefetchQueue = [];
@@ -1183,6 +1210,80 @@
         this.foregroundFetching = false;
         this.activeAbort = null;
         this.maxCacheSize = 70;
+
+        this.initBrowserVoices();
+      }
+
+      initBrowserVoices() {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        this.refreshFallbackVoice();
+        try {
+          if (typeof window.speechSynthesis.addEventListener === 'function') {
+            window.speechSynthesis.addEventListener('voiceschanged', () => this.refreshFallbackVoice());
+          } else {
+            window.speechSynthesis.onvoiceschanged = () => this.refreshFallbackVoice();
+          }
+        } catch (e) {}
+      }
+
+      refreshFallbackVoice() {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+        const voices = window.speechSynthesis.getVoices() || [];
+        if (!voices.length) return this.fallbackVoice;
+
+        const viVoices = voices.filter((v) => {
+          const lang = (v.lang || '').toLowerCase();
+          const name = (v.name || '').toLowerCase();
+          return lang === 'vi' || lang.startsWith('vi-') || lang.startsWith('vi_') ||
+            name.includes('vietnam') || name.includes('tiếng việt') || name.includes('namminh') || name.includes('hoaimy');
+        });
+
+        // Prefer natural male Vietnamese voice (e.g., Microsoft NamMinh on Edge), then Google Tiếng Việt, then any vi voice
+        const bestVi =
+          viVoices.find((v) => /namminh|nam\b|minh\b|male/i.test(v.name || '')) ||
+          viVoices.find((v) => /google|hoaimy|linh|natural|online/i.test(v.name || '')) ||
+          viVoices[0] ||
+          null;
+
+        this.fallbackVoice = bestVi;
+        this.hasVietnameseVoice = Boolean(bestVi);
+        this.syncVoiceUI();
+        return this.fallbackVoice;
+      }
+
+      setApiKey(rawKey) {
+        const cleaned = String(rawKey || '').trim();
+        this.apiKey = cleaned;
+        try {
+          if (cleaned) localStorage.setItem('jake_gemini_api_key', cleaned);
+          else localStorage.removeItem('jake_gemini_api_key');
+        } catch (e) {}
+
+        this.aiAuthFailed = this.isExternalStaticHost && !this.apiKey;
+        this.mode = this.aiAuthFailed ? 'instant' : 'ai';
+        this.stop();
+        this.syncVoiceUI();
+      }
+
+      syncVoiceUI() {
+        const modeBtn = document.getElementById('voiceModeBtn');
+        const hintEl = document.getElementById('voiceHintText');
+        if (modeBtn) {
+          if (this.mode === 'ai' && !this.aiAuthFailed) {
+            modeBtn.textContent = '🎙️ AI Nhanh';
+          } else {
+            modeBtn.textContent = this.hasVietnameseVoice ? '🗣️ Giọng Việt' : '🚀 Tức thì';
+          }
+        }
+        if (hintEl) {
+          if (this.apiKey && !this.aiAuthFailed) {
+            hintEl.textContent = '✅ Đang dùng giọng AI (Gemini TTS) bằng API Key lưu cục bộ trên trình duyệt của bạn.';
+          } else if (this.hasVietnameseVoice && this.fallbackVoice) {
+            hintEl.textContent = `🗣️ Đang dùng giọng tiếng Việt của trình duyệt (${this.fallbackVoice.name}). Bạn cũng có thể dán Gemini API Key để dùng giọng AI Algenib.`;
+          } else if (this.aiAuthFailed) {
+            hintEl.textContent = '⚠️ Trình duyệt/máy này chưa có sẵn gói giọng tiếng Việt và chưa có API Key. Hãy mở bằng Microsoft Edge/Chrome hoặc dán Gemini API Key miễn phí bên dưới!';
+          }
+        }
       }
 
       get currentSpeed() {
@@ -1198,8 +1299,21 @@
       }
 
       toggleMode() {
-        this.mode = this.mode === 'ai' ? 'instant' : 'ai';
+        if (this.mode === 'instant') {
+          if (this.aiAuthFailed && !this.apiKey) {
+            // Open API key input panel so user knows why AI voice needs a key on GitHub Pages
+            const panel = document.getElementById('apiKeyPanel');
+            if (panel) panel.classList.remove('hidden');
+            this.syncVoiceUI();
+            return 'instant';
+          }
+          this.aiAuthFailed = false;
+          this.mode = 'ai';
+        } else {
+          this.mode = 'instant';
+        }
         this.stop();
+        this.syncVoiceUI();
         return this.mode;
       }
 
@@ -1261,11 +1375,14 @@
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
           try { window.speechSynthesis.cancel(); } catch (e) {}
         }
+        this.currentUtterance = null;
         state.jake.isSpeaking = false;
         this.updateVoiceStatusUI('idle');
       }
 
       async fetchTtsAudioUrl(cleanText, mood, signal = null) {
+        if (this.aiAuthFailed) return null;
+
         const cue = MOOD_VOICE_CUES[mood] || MOOD_VOICE_CUES.chill;
         const payload = {
           contents: [{
@@ -1284,10 +1401,10 @@
           model: 'gemini-2.5-flash-preview-tts'
         };
 
-        const apiKey = '';
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+        const apiKey = this.apiKey || '';
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-        const delays = [1000, 2000, 4000];
+        const delays = [800, 1600];
         for (let attempt = 0; attempt <= delays.length; attempt++) {
           if (signal && signal.aborted) return null;
           try {
@@ -1299,6 +1416,14 @@
             });
 
             if (!response.ok) {
+              // Missing or invalid API key (standard on GitHub Pages without user key)
+              if (response.status === 400 || response.status === 401 || response.status === 403) {
+                this.aiAuthFailed = true;
+                this.mode = 'instant';
+                this.prefetchQueue = [];
+                this.syncVoiceUI();
+                return null;
+              }
               if ((response.status === 429 || response.status >= 500) && attempt < delays.length) {
                 await new Promise((r) => setTimeout(r, delays[attempt]));
                 continue;
@@ -1334,7 +1459,7 @@
 
       // Silently prefetch upcoming lines in the background so Jake replies with 0ms wait
       prefetch(rawText, mood = 'chill', highPriority = false) {
-        if (!this.enabled || this.mode !== 'ai' || sound.muted) return;
+        if (!this.enabled || this.mode !== 'ai' || this.aiAuthFailed || sound.muted) return;
         const cleanText = this.cleanTextForSpeech(rawText);
         if (!cleanText) return;
         const cacheKey = this.getCacheKey(cleanText);
@@ -1363,7 +1488,7 @@
         if (this.isPrefetching) return;
         this.isPrefetching = true;
         try {
-          while (this.prefetchQueue.length > 0 && this.enabled && this.mode === 'ai' && !sound.muted) {
+          while (this.prefetchQueue.length > 0 && this.enabled && this.mode === 'ai' && !this.aiAuthFailed && !sound.muted) {
             if (this.foregroundFetching) {
               await new Promise((r) => setTimeout(r, 150));
               continue;
@@ -1382,7 +1507,6 @@
 
             this.inFlight.set(next.cacheKey, promise);
             await promise;
-            // Small pause between background prefetches to stay friendly with rate limits
             await new Promise((r) => setTimeout(r, 180));
           }
         } finally {
@@ -1396,18 +1520,18 @@
           return;
         }
         try {
+          if (!this.fallbackVoice) this.refreshFallbackVoice();
           window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(cleanText);
-          utter.lang = 'vi-VN';
-          // Fixed pitch and faster rate for consistent single-voice fallback
-          utter.pitch = 0.88;
-          utter.rate = Math.min(2.0, this.currentSpeed * 1.05);
+          if (window.speechSynthesis.paused) window.speechSynthesis.resume();
 
-          if (!this.fallbackVoice) {
-            const voices = window.speechSynthesis.getVoices() || [];
-            this.fallbackVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('vi')) || null;
-          }
+          const utter = new SpeechSynthesisUtterance(cleanText);
+          utter.lang = this.fallbackVoice && this.fallbackVoice.lang ? this.fallbackVoice.lang : 'vi-VN';
+          utter.pitch = 0.9;
+          utter.rate = Math.min(2.0, this.currentSpeed * 1.02);
           if (this.fallbackVoice) utter.voice = this.fallbackVoice;
+
+          // Keep strong reference to avoid Chrome GC dropping onend callback
+          this.currentUtterance = utter;
 
           utter.onstart = () => {
             if (myReqId !== this.requestId) return;
@@ -1416,16 +1540,20 @@
           };
           utter.onend = () => {
             if (myReqId !== this.requestId) return;
+            this.currentUtterance = null;
             state.jake.isSpeaking = false;
             this.updateVoiceStatusUI('idle');
           };
           utter.onerror = () => {
             if (myReqId !== this.requestId) return;
+            this.currentUtterance = null;
             state.jake.isSpeaking = false;
             this.updateVoiceStatusUI('idle');
           };
+
           window.speechSynthesis.speak(utter);
         } catch (e) {
+          this.currentUtterance = null;
           state.jake.isSpeaking = false;
           this.updateVoiceStatusUI('idle');
         }
@@ -1473,8 +1601,8 @@
         this.stop();
         const myReqId = this.requestId;
 
-        // Instant 0ms mode via unified browser speech
-        if (this.mode === 'instant') {
+        // Speak synchronously via Vietnamese browser voice when in instant mode or without API key on GitHub Pages
+        if (this.mode === 'instant' || this.aiAuthFailed) {
           this.speakBrowserFallback(cleanText, myReqId);
           return;
         }
@@ -4346,13 +4474,48 @@
       if (voiceModeBtn) {
         voiceModeBtn.addEventListener('click', () => {
           state.userInteracted = true;
-          const mode = jakeVoice.toggleMode();
-          voiceModeBtn.textContent = mode === 'ai' ? '🎙️ AI Nhanh' : '🚀 Tức thì';
+          jakeVoice.toggleMode();
           if (jakeVoice.enabled && !sound.muted && state.lastSpokenText) {
             jakeVoice.speak(state.lastSpokenText, state.jake.mood);
           }
         });
       }
+
+      // Optional Local API Key Settings for GitHub Pages
+      const apiKeyToggleBtn = document.getElementById('apiKeyToggleBtn');
+      const apiKeyPanel = document.getElementById('apiKeyPanel');
+      const apiKeyInput = document.getElementById('apiKeyInput');
+      const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
+      const clearApiKeyBtn = document.getElementById('clearApiKeyBtn');
+
+      if (apiKeyInput && jakeVoice.apiKey) {
+        apiKeyInput.value = jakeVoice.apiKey;
+      }
+      if (apiKeyToggleBtn && apiKeyPanel) {
+        apiKeyToggleBtn.addEventListener('click', () => {
+          apiKeyPanel.classList.toggle('hidden');
+          jakeVoice.syncVoiceUI();
+        });
+      }
+      if (saveApiKeyBtn && apiKeyInput) {
+        saveApiKeyBtn.addEventListener('click', () => {
+          state.userInteracted = true;
+          jakeVoice.setApiKey(apiKeyInput.value);
+          if (apiKeyPanel) apiKeyPanel.classList.add('hidden');
+          showToast('🎙️', jakeVoice.apiKey ? 'Đã lưu API Key cục bộ! Bật giọng AI thành công.' : 'Đã chuyển sang giọng tiếng Việt của trình duyệt.');
+          if (state.lastSpokenText && jakeVoice.enabled && !sound.muted) {
+            jakeVoice.speak(state.lastSpokenText, state.jake.mood);
+          }
+        });
+      }
+      if (clearApiKeyBtn && apiKeyInput) {
+        clearApiKeyBtn.addEventListener('click', () => {
+          apiKeyInput.value = '';
+          jakeVoice.setApiKey('');
+          showToast('🗣️', 'Đã xóa API Key, chuyển về giọng tiếng Việt của trình duyệt.');
+        });
+      }
+      jakeVoice.syncVoiceUI();
 
       // Voice Speed Switcher (inside Chat Drawer)
       const voiceSpeedBtn = document.getElementById('voiceSpeedBtn');
